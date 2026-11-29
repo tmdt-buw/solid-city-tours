@@ -63,7 +63,7 @@ export type CompletedActivity = {
 };
 
 export type ActiveRun = {
-  donationMode?: "continuous";
+  donationMode?: "snapshot" | "continuous";
   lastSyncedAt?: string;
   phase: "publishing" | "published" | "resetting";
   scenarioRunId: string;

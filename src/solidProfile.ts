@@ -1,5 +1,6 @@
 import {
   getSolidDataset,
+  getSourceUrl,
   getStringByLocaleAll,
   getStringEnglish,
   getStringNoLocale,
@@ -15,6 +16,17 @@ const VCARD_FN = "http://www.w3.org/2006/vcard/ns#fn";
 const VCARD_HAS_PHOTO = "http://www.w3.org/2006/vcard/ns#hasPhoto";
 const VCARD_VALUE = "http://www.w3.org/2006/vcard/ns#value";
 const VCARD_URL = "http://www.w3.org/2006/vcard/ns#url";
+
+/** A slash WebID can redirect to a distinct, writable profile document. */
+export function profileDocumentUrl(profile: Awaited<ReturnType<typeof getSolidDataset>>, webId: string): string {
+  const source = getSourceUrl(profile) || (webId.includes("#") ? webId.split("#")[0] : "");
+  if (!source) throw new Error("Die Adresse des Solid-Profildokuments fehlt.");
+  const url = new URL(source);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.hash) {
+    throw new Error("Die Adresse des Solid-Profildokuments ist ungültig.");
+  }
+  return url.href;
+}
 
 export type SolidProfileSummary = {
   name: string;

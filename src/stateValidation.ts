@@ -3,6 +3,7 @@ import {
   isValidCompletedDate,
   isValidGeometry,
   MAX_PUBLISHED_ACTIVITIES,
+  MAX_PUBLISHED_POINTS,
   publishedFeature,
 } from "./domain";
 import { ROUTE_TEMPLATE_IDENTIFIER_PREFIX } from "./routeTemplates";
@@ -267,7 +268,7 @@ export function validateActiveRun(podRoot: string, activeRun: unknown): ActiveRu
       : [];
   if (
     activityIds.length === 0 ||
-    activityIds.length > MAX_PUBLISHED_ACTIVITIES ||
+    activityIds.length > (value.donationMode === "continuous" ? MAX_PUBLISHED_POINTS / 2 : MAX_PUBLISHED_ACTIVITIES) ||
     !activityIds.every(isUuidV4) ||
     new Set(activityIds).size !== activityIds.length
   ) {
@@ -291,7 +292,7 @@ export function validateActiveRun(podRoot: string, activeRun: unknown): ActiveRu
   if (!validIsoDateTime(value.publishedAt)) {
     throw new Error("Der aktive Szenariolauf enthält keinen gültigen Publish-Zeitpunkt.");
   }
-  if (value.donationMode !== undefined && value.donationMode !== "continuous") {
+  if (value.donationMode !== undefined && value.donationMode !== "continuous" && value.donationMode !== "snapshot") {
     throw new Error("Unsupported donation mode.");
   }
   if (value.lastSyncedAt !== undefined && !validIsoDateTime(value.lastSyncedAt)) {
@@ -299,7 +300,7 @@ export function validateActiveRun(podRoot: string, activeRun: unknown): ActiveRu
   }
   return {
     phase: phase as ActiveRun["phase"],
-    ...(value.donationMode === "continuous" ? { donationMode: "continuous" as const } : {}),
+    ...(value.donationMode === "continuous" || value.donationMode === "snapshot" ? { donationMode: value.donationMode } : {}),
     ...(typeof value.lastSyncedAt === "string" ? { lastSyncedAt: value.lastSyncedAt } : {}),
     scenarioRunId: value.scenarioRunId,
     activityIds,

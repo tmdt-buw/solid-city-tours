@@ -20,6 +20,7 @@ export const DEFAULT_SPEED_KMH = { walking: 4.5, cycling: 15 } as const;
 export const MAX_PUBLISHED_ACTIVITIES = 100;
 export const MAX_PUBLISHED_POINTS = 20_000;
 export const MAX_PUBLISHED_BYTES = 2 * 1024 * 1024;
+export class DonationCapacityError extends Error {}
 
 export const createId = (): string => {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -236,13 +237,21 @@ export function publishedActivityCollection(
   if (activities.length === 0) {
     throw new Error("Für die Gesundheitsdatenspende ist mindestens eine gemachte Tour erforderlich.");
   }
-  if (activities.length > MAX_PUBLISHED_ACTIVITIES) {
+  if (donationMode !== "continuous" && activities.length > MAX_PUBLISHED_ACTIVITIES) {
     throw new Error(
       `Für eine Gesundheitsdatenspende können höchstens ${MAX_PUBLISHED_ACTIVITIES} gemachte Touren veröffentlicht werden.`
     );
   }
 
+  // Enforce the geometry budget before copying or serializing the features.
+  let pointCount = 0;
   const features = activities.map((activity) => {
+    for (const line of activity.geometry) pointCount += line.length;
+    if (pointCount > MAX_PUBLISHED_POINTS) {
+      throw new DonationCapacityError(
+        `Die Gesundheitsdatenspende darf höchstens ${MAX_PUBLISHED_POINTS.toLocaleString("de-DE")} Routenpunkte enthalten.`
+      );
+    }
     const feature = publishedFeature(activity, scenarioRunId);
     return {
       type: "Feature" as const,
@@ -267,18 +276,8 @@ export function publishedActivityCollection(
     },
     features,
   };
-  const pointCount = features.reduce(
-    (total, feature) =>
-      total + feature.geometry.coordinates.reduce((featureTotal, line) => featureTotal + line.length, 0),
-    0
-  );
-  if (pointCount > MAX_PUBLISHED_POINTS) {
-    throw new Error(
-      `Die Gesundheitsdatenspende darf höchstens ${MAX_PUBLISHED_POINTS.toLocaleString("de-DE")} Routenpunkte enthalten.`
-    );
-  }
   if (new TextEncoder().encode(JSON.stringify(collection)).byteLength > MAX_PUBLISHED_BYTES) {
-    throw new Error("Die Gesundheitsdatenspende darf höchstens 2 MiB groß sein.");
+    throw new DonationCapacityError("Die Gesundheitsdatenspende darf höchstens 2 MiB groß sein.");
   }
   return collection;
 }

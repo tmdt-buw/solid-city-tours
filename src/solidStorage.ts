@@ -174,22 +174,27 @@ export function storageAclPlan(podRoot: string) {
   } as const;
 }
 
-function isDirectChild(containerUrl: string, candidateUrl: string): boolean {
+function privateMasterId(containerUrl: string, candidateUrl: string): string | null {
   try {
     const container = new URL(normalizeContainer(containerUrl));
     const candidate = new URL(candidateUrl);
     if (
       candidate.origin !== container.origin ||
+      candidate.username || candidate.password ||
       candidate.search ||
       candidate.hash ||
       !candidate.pathname.startsWith(container.pathname)
     ) {
-      return false;
+      throw new Error();
     }
     const relativePath = candidate.pathname.slice(container.pathname.length);
-    return Boolean(relativePath) && !relativePath.includes("/") && !relativePath.endsWith(".acl");
+    // Only City Tours' UUID-named private masters belong to this ACL repair.
+    // Other local files and direct child containers have their own owners' policies.
+    if (!/^[^/]+\/?$/.test(relativePath) || /%2f|%5c/i.test(relativePath)) throw new Error();
+    const id = relativePath.endsWith(".geojson") ? relativePath.slice(0, -8) : "";
+    return isUuidV4(id) ? id : null;
   } catch {
-    return false;
+    throw new Error(`Unsichere enthaltene Resource-URL in ${containerUrl}.`);
   }
 }
 
@@ -219,10 +224,9 @@ async function secureContainedPrivateResources(
 ): Promise<void> {
   const container = await getSolidDataset(containerUrl, { fetch: fetcher });
   for (const resourceUrl of getContainedResourceUrlAll(container)) {
-    if (!isDirectChild(containerUrl, resourceUrl)) {
-      throw new Error(`Unsichere enthaltene Resource-URL in ${containerUrl}.`);
+    if (privateMasterId(containerUrl, resourceUrl)) {
+      await setOwnerOnlyResourceAccess(resourceUrl, ownerWebId, fetcher);
     }
-    await setOwnerOnlyResourceAccess(resourceUrl, ownerWebId, fetcher);
   }
 }
 

@@ -3411,11 +3411,12 @@ describe("City Tours app shells", () => {
     expect(accessRequestMocks.revokeAndArchiveScenarioAccess).not.toHaveBeenCalled();
   });
 
-  it("replaces an active donation with a new run after deleting one of several completed activities", async () => {
+  it.each([undefined, "continuous"] as const)("preserves donation mode %s when replacing a run after deleting an included activity", async mode => {
     const podRoot = "https://solid-community-server.tmdt.info/sscon/";
     const oldScenarioRunId = "7a64c06e-793f-4ab2-85af-fb8bfbd7ae77";
     const oldRunContainerUrl = `${podRoot}solid-tours/runs/${oldScenarioRunId}/`;
     const oldRun: ActiveRun = {
+      donationMode: mode,
       phase: "published",
       scenarioRunId: oldScenarioRunId,
       activityIds: podStateWithTwoActivities.activities.map((activity) => activity.id),
@@ -3426,7 +3427,10 @@ describe("City Tours app shells", () => {
       catalogDatasetUrl: `${podRoot}catalog/ds/solid-tours-activity-${oldScenarioRunId}.ttl#it`,
       publishedAt: "2026-08-21T12:00:00.000Z",
     };
-    const activeState = { ...podStateWithTwoActivities, activeRun: oldRun };
+    const privateActivity = { ...podStateWithTwoActivities.activities[1], id: "55f79c0a-5f29-4c8e-aa7c-148587edddee" };
+    const activities = mode === "continuous" ? podStateWithTwoActivities.activities :
+      [...podStateWithTwoActivities.activities, privateActivity];
+    const activeState = { ...podStateWithTwoActivities, activities, activeRun: oldRun };
     const managerFetch = vi.fn(async () => new Response(null, { status: 204 }));
     let persistedState = activeState;
     let stateVersion = 1;
@@ -3484,17 +3488,12 @@ describe("City Tours app shells", () => {
       )
     );
 
-    await waitForDom(() => {
-      expect(container.querySelectorAll(".activity-item")).toHaveLength(2);
-    });
-    await act(async () => {
-      container.querySelector<HTMLButtonElement>(".activity-delete")!.click();
-    });
+    await waitForDom(() => expect(container.querySelectorAll(".activity-item")).toHaveLength(activities.length));
+    await act(async () => { container.querySelector<HTMLButtonElement>(".activity-delete")!.click(); });
     await confirmDeleteDialog(container);
-
     await waitForDom(() => {
       expect(podNetworkMocks.writePublishedMarker).toHaveBeenCalledOnce();
-      expect(container.querySelectorAll(".activity-item")).toHaveLength(1);
+      expect(container.querySelectorAll(".activity-item")).toHaveLength(activities.length - 1);
     });
 
     expect(newScenarioRunId).toMatch(/^[0-9a-f-]{36}$/);
@@ -3538,6 +3537,9 @@ describe("City Tours app shells", () => {
       expect.any(Function)
     );
     const publishedPayload = podNetworkMocks.saveRunSnapshot.mock.calls[0][2];
+    expect(publishedPayload.properties.donationMode).toBe(mode);
+    expect(persistedState.activeRun?.donationMode).toBe(mode ?? "snapshot");
+    expect(podNetworkMocks.writePublishedMarker.mock.calls[0][1].donationMode).toBe(mode);
     expect(JSON.stringify(publishedPayload)).not.toContain(
       podStateWithTwoActivities.activities[0].id
     );
@@ -3555,7 +3557,7 @@ describe("City Tours app shells", () => {
     );
     expect(persistedState).toEqual(
       expect.objectContaining({
-        activities: [podStateWithTwoActivities.activities[1]],
+        activities: activities.slice(1),
         activeRun: expect.objectContaining({
           phase: "published",
           scenarioRunId: newScenarioRunId,

@@ -1,4 +1,5 @@
 import { CYCLING_CATALOG_URL, loadMunicipalCyclingRoutes } from "./municipalCyclingRoutes";
+import { profileDocumentUrl } from "./solidProfile";
 import {
   discoverPublicDatasets,
   ensurePublicCatalogReadiness,
@@ -168,8 +169,8 @@ export async function saveCatalogProfileMetadata({
     return current;
   }
 
-  const profileUrl = webId.split("#")[0];
-  let profileDataset = await getSolidDataset(profileUrl, { fetch: fetcher });
+  let profileDataset = await getSolidDataset(webId.split("#")[0], { fetch: fetcher });
+  const profileUrl = profileDocumentUrl(profileDataset, webId);
   let profile =
     getThing(profileDataset, webId) ||
     getThingAll(profileDataset).find((thing) => thing.url === webId) ||

@@ -44,6 +44,35 @@ describe("route imports", () => {
     expect(() => importRouteFile("route.kml", "")).toThrow(/GPX/);
   });
 
+  it.each([null, "", "   ", false, []])("does not turn an absent or nonnumeric GeoJSON ordinate into zero (%j)", invalid => {
+    const geo = { type: "LineString", coordinates: [[7.1, 51.2], [invalid, 51.21]] };
+    expect(() => importGeoJson(JSON.stringify(geo), "Walk")).toThrow(/LineString/);
+  });
+
+  it("keeps genuine zero coordinates and discards GPX points missing an ordinate", () => {
+    const route = importGpx('<gpx><rte><rtept lat="51.2" lon="0"/><rtept lat="51.21"/><rtept lat="51.22" lon="0.01"/></rte></gpx>', "Walk");
+    expect(route.geometry).toEqual([[[0, 51.2], [0.01, 51.22]]]);
+  });
+
+  it("keeps separate GPX routes and excludes overnight gaps from active minutes", () => {
+    const route = (day: string, lat: number) => `<rte>
+      <rtept lat="${lat}" lon="7"><time>${day}T10:00:00Z</time></rtept>
+      <rtept lat="${lat}" lon="7.01"><time>${day}T10:10:00Z</time></rtept></rte>`;
+    const sections = route("2026-11-12", 51.2) + route("2026-11-13", 52.5);
+    const tracks = "<trk>" + sections.replaceAll("rtept", "trkpt").replaceAll("rte", "trkseg") + "</trk>";
+    for (const content of [sections, tracks]) {
+      const result = importGpx(`<gpx>${content}</gpx>`, "Walk");
+      expect(result.geometry).toEqual([[[7, 51.2], [7.01, 51.2]], [[7, 52.5], [7.01, 52.5]]]);
+      expect(result.durationMinutes).toBe(20);
+    }
+  });
+
+  it("uses an estimated duration when an included segment has no times", () => {
+    const timed = '<trkseg><trkpt lat="51" lon="7"><time>2026-11-12T10:00:00Z</time></trkpt><trkpt lat="51" lon="7.01"><time>2026-11-12T10:10:00Z</time></trkpt></trkseg>';
+    const untimed = '<trkseg><trkpt lat="51" lon="7.1"/><trkpt lat="51" lon="7.2"/></trkseg>';
+    expect(importGpx(`<gpx><trk>${timed}${untimed}</trk></gpx>`, "Walk").durationMinutes).toBeUndefined();
+  });
+
   it.each([
     ["nordbahntrasse.geojson", "Radschnellweg Nordbahntrasse", "cycling", 2969577, 745],
     ["beyenburger-stausee-a2.geojson", "Beyenburger Stausee Rundweg A2", "walking", 303340, 323],

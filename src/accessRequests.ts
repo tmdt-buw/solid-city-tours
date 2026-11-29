@@ -3,6 +3,7 @@ import {
   createContainerAt,
   createThing,
   getContainedResourceUrlAll,
+  getDatetime,
   getFileWithAcl,
   getPublicResourceAccess,
   getResourceAcl,
@@ -26,6 +27,7 @@ import {
   setUrl,
   setPublicResourceAccess,
 } from "@inrupt/solid-client";
+import { profileDocumentUrl } from "./solidProfile";
 
 type SolidFetch = typeof fetch;
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
@@ -81,9 +83,7 @@ const cityToursInboxContext = (webId: string, podRoot: string) => {
   if (
     (identity.protocol !== "https:" && identity.protocol !== "http:") ||
     identity.username ||
-    identity.password ||
-    identity.search ||
-    !identity.hash
+    identity.password
   ) {
     throw new Error("Die authentifizierte Solid-WebID ist ungültig.");
   }
@@ -151,7 +151,7 @@ export async function ensureCityToursInbox({
   podRoot: string;
   fetcher: SolidFetch;
 }): Promise<string> {
-  const { inboxUrl, profileUrl } = cityToursInboxContext(webId, podRoot);
+  const { inboxUrl, profileUrl: lookupUrl } = cityToursInboxContext(webId, podRoot);
   try {
     await getSolidDataset(inboxUrl, { fetch: fetcher });
   } catch (error) {
@@ -183,8 +183,10 @@ export async function ensureCityToursInbox({
     throw new Error("Die Solid-Inbox besitzt keine verifizierte öffentliche Append-only-ACL.");
   }
 
-  const profile = await getSolidDataset(profileUrl, { fetch: fetcher });
+  const profile = await getSolidDataset(lookupUrl, { fetch: fetcher });
   let person = getThing(profile, webId) || createThing({ url: webId });
+  if (getUrl(person, LDP_INBOX) === inboxUrl) return inboxUrl;
+  const profileUrl = profileDocumentUrl(profile, webId);
   person = removeAll(person, LDP_INBOX);
   person = setUrl(person, LDP_INBOX, inboxUrl);
   await saveSolidDatasetAt(profileUrl, setThing(profile, person), { fetch: fetcher });
@@ -221,7 +223,7 @@ async function revokeAgent(url: string, agentWebId: string, fetcher: SolidFetch)
 const escapeLiteral = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\r?\n/g, "\\n");
 
-function revocationDecision(request: ScenarioRequest, ownerWebId: string, archivedAt: string): string {
+function revocationDecision(request: ScenarioRequest, ownerWebId: string, archivedAt: string, decisionId: string): string {
   return [
     `@prefix sdm: <${SDM}>.`,
     "@prefix dct: <http://purl.org/dc/terms/>.",
@@ -231,6 +233,8 @@ function revocationDecision(request: ScenarioRequest, ownerWebId: string, archiv
     "<> a sdm:AccessDecision, as:Offer;",
     `  dct:created "${archivedAt}"^^xsd:dateTime;`,
     '  sdm:decision "revoked";',
+    `  sdm:decisionId "${escapeLiteral(decisionId)}";`,
+    `  sdm:requestResourceUrl <${request.resourceUrl}>;`,
     `  sdm:requesterWebId <${request.requesterWebId}>;`,
     `  sdm:decidedBy <${ownerWebId}>;`,
     `  sdm:decidedAt "${archivedAt}"^^xsd:dateTime;`,
@@ -239,7 +243,8 @@ function revocationDecision(request: ScenarioRequest, ownerWebId: string, archiv
     `  sdm:requestId "${escapeLiteral(request.requestId)}";`,
     `  sdm:datasetIdentifier "${escapeLiteral(request.datasetIdentifier)}";`,
     `  sdm:datasetAccessUrl <${request.datasetAccessUrl}>;`,
-    '  sdm:applicationId "environmental-monitoring";',
+    ...(request.applicationId ? [`  sdm:applicationId "${escapeLiteral(request.applicationId)}";`] : []),
+    ...(request.catalogDatasetUrl ? [`  sdm:catalogDatasetUrl <${request.catalogDatasetUrl}>;`] : []),
     '  sdm:decisionComment "Scenario reset in City Tours.";',
     "  .",
   ].join("\n");
@@ -247,6 +252,8 @@ function revocationDecision(request: ScenarioRequest, ownerWebId: string, archiv
 
 type ScenarioRequest = {
   resourceUrl: string;
+  applicationId: string;
+  catalogDatasetUrl: string;
   scenarioRunId: string;
   requesterWebId: string;
   datasetAccessUrl: string;
@@ -260,23 +267,58 @@ async function notifyRequester(
   request: ScenarioRequest,
   ownerWebId: string,
   archivedAt: string,
+  decisionId: string,
   fetcher: SolidFetch
 ): Promise<void> {
-  try {
-    const inbox = await resolveSolidInbox(request.requesterWebId, fetcher);
-    if (!inbox) return;
-    const response = await fetcher(inbox, {
-      method: "POST",
-      headers: {
-        "Content-Type": "text/turtle",
-        Slug: `access-decision-${request.datasetIdentifier}-${Date.now()}`,
-      },
-      body: revocationDecision(request, ownerWebId, archivedAt),
-    });
-    if (!response.ok) console.warn("Requester inbox rejected the revocation decision.", response.status);
-  } catch (error) {
-    console.warn("Requester could not be notified about scenario reset.", error);
+  const inbox = await resolveSolidInbox(request.requesterWebId, fetcher);
+  if (!inbox) throw new Error("Der Posteingang der anfragenden Person ist nicht erreichbar.");
+  const response = await fetcher(inbox, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/turtle",
+      Slug: `access-decision-${decisionId}`,
+    },
+    body: revocationDecision(request, ownerWebId, archivedAt, decisionId),
+  });
+  if (!response.ok) throw new Error(`Widerrufsmitteilung fehlgeschlagen (${response.status}).`);
+}
+
+async function archiveRequest(request: ScenarioRequest, ownerWebId: string, fetcher: SolidFetch) {
+  const { resourceUrl, thing } = request;
+  if (getStringNoLocale(thing, `${SDM}status`) === "revoked" &&
+      getDatetime(thing, `${SDM}revocationNotifiedAt`)) return;
+
+  let archivedAt = getDatetime(thing, `${SDM}archivedAt`);
+  const storedId = getStringNoLocale(thing, `${SDM}revocationDecisionId`);
+  // The receiver deduplicates by decisionId, including when a successful POST
+  // loses its response or two tabs resume the same revocation.
+  const identity = `${request.resourceUrl}\n${request.datasetAccessUrl}\nrevoked`;
+  const decisionId = storedId || Array.from(
+    new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity))),
+    byte => byte.toString(16).padStart(2, "0")
+  ).join("");
+  let dataset = request.dataset;
+  if (!storedId || !archivedAt || getStringNoLocale(thing, `${SDM}status`) !== "revoked") {
+    await revokeAgent(request.datasetAccessUrl, request.requesterWebId, fetcher);
+    archivedAt = getStringNoLocale(thing, `${SDM}status`) === "revoked" && archivedAt ? archivedAt : new Date();
+    let updated = setStringNoLocale(thing, `${SDM}status`, "revoked");
+    updated = setStringNoLocale(updated, `${SDM}decidedAt`, archivedAt.toISOString());
+    updated = setStringNoLocale(updated, `${SDM}revocationDecisionId`, decisionId);
+    updated = setDatetime(updated, `${SDM}archivedAt`, archivedAt);
+    updated = setUrl(updated, `${SDM}decidedBy`, ownerWebId);
+    updated = setStringNoLocale(updated, `${SDM}decisionComment`, "Scenario reset in City Tours.");
+    dataset = await saveSolidDatasetAt(resourceUrl, setThing(dataset, updated), { fetch: fetcher });
   }
+  await notifyRequester(request, ownerWebId, archivedAt.toISOString(), decisionId, fetcher);
+  dataset = await getSolidDataset(resourceUrl, { fetch: fetcher });
+  const archived = getThing(dataset, thing.url);
+  if (!archived || getStringNoLocale(archived, `${SDM}revocationDecisionId`) !== decisionId ||
+      getStringNoLocale(archived, `${SDM}status`) !== "revoked") {
+    throw new Error("Die archivierte Anfrage konnte nicht bestätigt werden.");
+  }
+  await saveSolidDatasetAt(resourceUrl,
+    setThing(dataset, setDatetime(archived, `${SDM}revocationNotifiedAt`, new Date())),
+    { fetch: fetcher });
 }
 
 export async function revokeAndArchiveScenarioAccess({
@@ -296,19 +338,19 @@ export async function revokeAndArchiveScenarioAccess({
   const container = await getSolidDataset(inbox, { fetch: authenticatedFetch });
   const candidates = getContainedResourceUrlAll(container);
   const matches: ScenarioRequest[] = [];
+  const incomplete: unknown[] = [];
 
   for (const candidate of candidates) {
     try {
       const dataset = await getSolidDataset(candidate, { fetch: authenticatedFetch });
-      const thing = getThing(dataset, candidate) || getThingAll(dataset)[0];
+      const thing = getThing(dataset, candidate) || getThingAll(dataset).find(entry => getUrlAll(entry, RDF_TYPE).includes(ACCESS_REQUEST));
       if (!thing || !getUrlAll(thing, RDF_TYPE).includes(ACCESS_REQUEST)) continue;
       const run = getStringNoLocale(thing, `${SDM}scenarioRunId`) || "";
       const applicationId = getStringNoLocale(thing, `${SDM}applicationId`) || "";
       const target = getUrl(thing, `${SDM}datasetAccessUrl`) || "";
       const requesterWebId = getUrl(thing, `${SDM}requesterWebId`) || "";
       if (
-        run !== scenarioRunId ||
-        applicationId !== "environmental-monitoring" ||
+        (run && run !== scenarioRunId) ||
         target !== resourceUrl ||
         !requesterWebId
       ) {
@@ -317,6 +359,8 @@ export async function revokeAndArchiveScenarioAccess({
       matches.push({
         resourceUrl: candidate,
         scenarioRunId: run,
+        applicationId,
+        catalogDatasetUrl: getUrl(thing, `${SDM}catalogDatasetUrl`) || "",
         requesterWebId,
         datasetAccessUrl: target,
         datasetIdentifier: getStringNoLocale(thing, `${SDM}datasetIdentifier`) || "",
@@ -325,22 +369,18 @@ export async function revokeAndArchiveScenarioAccess({
         thing,
       });
     } catch (error) {
-      console.warn("Inbox resource could not be inspected during reset.", candidate, error);
+      // Disappeared or non-RDF inbox items cannot contain a live RDF request.
+      if (![404, 410, 406, 415].includes(Number(errorStatus(error)))) incomplete.push(error);
     }
   }
 
-  const archivedAt = new Date().toISOString();
   for (const request of matches) {
-    await revokeAgent(resourceUrl, request.requesterWebId, authenticatedFetch);
-    let updated = setStringNoLocale(request.thing, `${SDM}status`, "revoked");
-    updated = setDatetime(updated, `${SDM}decidedAt`, new Date(archivedAt));
-    updated = setDatetime(updated, `${SDM}archivedAt`, new Date(archivedAt));
-    updated = setUrl(updated, `${SDM}decidedBy`, ownerWebId);
-    updated = setStringNoLocale(updated, `${SDM}decisionComment`, "Scenario reset in City Tours.");
-    await saveSolidDatasetAt(request.resourceUrl, setThing(request.dataset, updated), {
-      fetch: authenticatedFetch,
-    });
-    await notifyRequester(request, ownerWebId, archivedAt, authenticatedFetch);
+    try {
+      await archiveRequest(request, ownerWebId, authenticatedFetch);
+    } catch (error) {
+      incomplete.push(error);
+    }
   }
+  if (incomplete.length) throw new AggregateError(incomplete, "Der Widerruf ist noch nicht vollständig bestätigt. Bitte erneut versuchen.");
   return matches.length;
 }

@@ -76,7 +76,7 @@ describe("City Tours app-specific Inbox setup", () => {
     solidClientMocks.getThing
       .mockReturnValueOnce(existingPerson)
       .mockReturnValueOnce(savedPerson);
-    solidClientMocks.getUrl.mockReturnValueOnce(INBOX_URL);
+    solidClientMocks.getUrl.mockReturnValueOnce(null).mockReturnValueOnce(INBOX_URL);
 
     await expect(
       ensureCityToursInbox({
@@ -132,6 +132,21 @@ describe("City Tours app-specific Inbox setup", () => {
     expect(solidClientMocks.createContainerAt).not.toHaveBeenCalled();
     expect(solidClientMocks.saveAclFor).not.toHaveBeenCalled();
     expect(solidClientMocks.saveSolidDatasetAt).not.toHaveBeenCalled();
+  });
+
+  it("recognizes a slash WebID and writes the inbox link to the resolved profile document", async () => {
+    const webId = "https://id.example/people/alex";
+    const profileUrl = "https://profiles.example/alex.ttl";
+    const dataset = { internal_resourceInfo: {sourceIri: profileUrl, isRawData: false, linkedResources: {}} };
+    solidClientMocks.getSolidDataset.mockResolvedValue(dataset);
+    solidClientMocks.getThing.mockReturnValue({ url: webId });
+    solidClientMocks.getUrl.mockReturnValueOnce(INBOX_URL);
+    const options = { webId, podRoot: POD_ROOT, fetcher: vi.fn<typeof fetch>() };
+    await expect(getCityToursInboxReadiness(options)).resolves.toEqual({configured:true, inboxUrl:INBOX_URL});
+    solidClientMocks.getUrl.mockReturnValueOnce(null).mockReturnValueOnce(INBOX_URL);
+    await expect(ensureCityToursInbox(options)).resolves.toBe(INBOX_URL);
+    expect(solidClientMocks.saveSolidDatasetAt).toHaveBeenCalledWith(profileUrl, expect.anything(), {fetch:options.fetcher});
+    expect(solidClientMocks.getThing).toHaveBeenCalledWith(dataset, webId);
   });
 
   it("requires both the exact profile link and an exact public Append-only ACL", async () => {

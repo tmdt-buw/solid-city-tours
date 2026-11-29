@@ -13,10 +13,11 @@ export function legacyContinuousDonationAllowed(webId: string): boolean {
 
 export function donationNeedsSync(state: ToursState, allowLegacy = false): boolean {
   const run = state.activeRun;
-  return Boolean(run?.phase === "published" && state.activities.length &&
-    (run.donationMode === "continuous" || allowLegacy) &&
-    (run.donationMode !== "continuous" || run.activityIds.length !== state.activities.length ||
-      state.activities.some(activity => !run.activityIds.includes(activity.id))));
+  if (run?.phase !== "published" || !state.activities.length) return false;
+  if (run.donationMode !== "continuous") return allowLegacy && run.donationMode === undefined;
+  if (run.activityIds.length !== state.activities.length) return true;
+  const included = new Set(run.activityIds);
+  return state.activities.some(activity => !included.has(activity.id));
 }
 
 function strongEtag(response: Response): string {
@@ -46,7 +47,7 @@ export async function synchronizeContinuousDonation({ podRoot, webId, run, fetch
   const snapshot = await loadStateSnapshot(podRoot, fetcher);
   const current = snapshot.state.activeRun;
   if (!current || current.scenarioRunId !== run.scenarioRunId || current.phase !== "published" ||
-      (!allowLegacy && current.donationMode !== "continuous")) {
+      (current.donationMode !== "continuous" && !(allowLegacy && current.donationMode === undefined))) {
     throw new Error("Donation changed or was revoked. Synchronization stopped.");
   }
   if (!snapshot.etag) throw new Error("Donation state has no strong ETag.");

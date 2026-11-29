@@ -95,6 +95,27 @@ describe("continuous donation", () => {
     expect(updated.activeRun?.resourceUrl).toBe(run.resourceUrl);
     expect(markerMode).toBe("continuous");
   });
+
+  it("keeps an explicitly replaced snapshot fixed even for an authorized legacy account", async () => {
+    state.activeRun!.donationMode = "snapshot";
+    expect(donationNeedsSync(state, true)).toBe(false);
+    await expect(sync(true)).rejects.toThrow(/revoked/);
+    expect(saveStateIfUnchanged).not.toHaveBeenCalled();
+  });
+
+  it("synchronizes the 101st activity to the existing restricted resource and keeps its full history", async () => {
+    state.activities = Array.from({ length: 101 }, (_, i) =>
+      activity(`${i.toString().padStart(8, "0")}-3bd1-4968-8e57-460ff3b828dc`));
+    const previous = state.activities.slice(0, 100);
+    state.activeRun!.activityIds = previous.map(item => item.id);
+    body = publishedActivityCollection(previous, runId, "continuous");
+    const updated = await sync();
+    expect(updated.activeRun!.activityIds).toEqual(state.activities.map(item => item.id));
+    expect(updated.activeRun!.resourceUrl).toBe(run.resourceUrl);
+    expect(body).toMatchObject({ properties: { activityCount: 101 } });
+    expect(donationNeedsSync(updated)).toBe(false);
+    expect(fetcher.mock.calls.every(([url]) => url === run.resourceUrl)).toBe(true);
+  });
   it.each([404, 403])("does not recreate a missing or inaccessible resource (%s)", async status => {
     resourceStatus = status;
     await expect(sync()).rejects.toThrow();

@@ -186,7 +186,7 @@ and the restricted GeoJSON collection. Future completed activities update the sa
 resource with `If-Match`, preserving its ACL and access request. Private completion
 succeeds independently of donation sync; pending sync is retried while open, on
 reconnect and on reopening. Revocation never gets undone by a sync operation.
-The existing limits (100 activities, 20,000 points, 2 MiB) remain enforced.
+Continuous donations keep their existing restricted URL as activities are added, including beyond 100 activities. Both writer and reader enforce a budget of 20,000 route points and 2 MiB per donation. When that budget is reached, City Tours keeps the previous published version and reports the size limit. Replacing a fixed donation after deleting an activity preserves its remaining membership and excludes future activities.
 
 Older snapshots stay unchanged by default. Explicit prototype migration is scoped to
 `window.__APP_CONFIG__.cityToursLegacyContinuousWebIds` (exact WebIDs), which the host

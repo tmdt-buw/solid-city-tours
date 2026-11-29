@@ -10,6 +10,7 @@ vi.mock("./ownerAcl", () => ownerAclMocks);
 import {
   GENERIC_INTERESTS,
   deriveCssPodRoot,
+  ensureStorage,
   loadDraftMasterSnapshot,
   loadStateSnapshot,
   PrivateResourceConflictError,
@@ -37,6 +38,29 @@ describe("private Pod layout", () => {
     const urls = storageUrls("https://pod.example/laura/");
     expect(Object.values(urls).every((url) => url.startsWith("https://pod.example/laura/solid-tours/"))).toBe(true);
     expect(Object.keys(urls).some((key) => key.toLowerCase().includes("health"))).toBe(false);
+  });
+
+  it("secures private UUID masters while leaving a manual archive and other files alone", async () => {
+    const podRoot = "https://pod.example/alex/";
+    const owner = podRoot + "profile/card#me";
+    const urls = storageUrls(podRoot);
+    const master = urls.drafts + "ef859aa3-db86-4a86-ab88-e85a6dc7370b.geojson";
+    const archive = urls.drafts + "Archiv/";
+    const note = urls.drafts + "notizen.txt";
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const turtle = url === urls.drafts ?
+        `<${url}> <http://www.w3.org/ns/ldp#contains> <${master}>, <${archive}>, <${note}>.` : "";
+      const response = init?.method === "HEAD" ? new Response(null,{status:404}) :
+        new Response(turtle, {headers: {"Content-Type":"text/turtle"}});
+      Object.defineProperty(response, "url", {value:url});
+      return response;
+    };
+    await ensureStorage(podRoot, owner, fetcher);
+    const touched = ownerAclMocks.setOwnerOnlyResourceAccess.mock.calls.map(([url]) => url);
+    expect(touched).toContain(master);
+    expect(touched).not.toContain(archive);
+    expect(touched).not.toContain(note);
   });
 
   it("derives only unambiguous CSS profile/card Pod roots", () => {

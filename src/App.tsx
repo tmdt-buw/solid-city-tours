@@ -32,6 +32,7 @@ import {
 } from "./accessRequests";
 import {
   completeTour,
+  DonationCapacityError,
   createId,
   isValidGeometry,
   previewActivityCompletion,
@@ -831,9 +832,11 @@ export default function App({
       podRoot &&
       hasSolidPodAccess(webId)
   );
-  const [donationSyncStatus, setDonationSyncStatus] = useState<"idle" | "syncing" | "error">("idle");
+  const [donationSyncStatus, setDonationSyncStatus] = useState<"idle" | "syncing" | "error" | "capacity">("idle");
   const [donationRetry, setDonationRetry] = useState(0);
   const donationAttempt = useRef("");
+  const capacityBlockedRevision = useRef("");
+  const donatedActivityIds = useMemo(() => new Set(state.activeRun?.activityIds), [state.activeRun]);
   const donationSyncInFlight = useRef(false);
   useEffect(() => {
     const retry = () => setDonationRetry(value => value + 1);
@@ -844,13 +847,22 @@ export default function App({
   useEffect(() => {
     setDonationSyncStatus("idle");
     donationAttempt.current = "";
+    capacityBlockedRevision.current = "";
   }, [webId, state.activeRun?.scenarioRunId]);
   useEffect(() => {
     if (!podConnected || !podRoot || !webId || !solidFetch || loading || busy || donationSyncInFlight.current) return;
     const allowLegacy = legacyContinuousDonationAllowed(webId);
-    if (!donationNeedsSync(state, allowLegacy)) return;
+    if (!donationNeedsSync(state, allowLegacy)) {
+      if (capacityBlockedRevision.current) {
+        capacityBlockedRevision.current = "";
+        setDonationSyncStatus("idle");
+      }
+      return;
+    }
     const revision = authRevision.current;
-    const attemptKey = JSON.stringify([revision, state.activeRun, state.activities.map(activity => activity.id), donationRetry]);
+    const dataRevision = JSON.stringify([revision, state.activeRun, state.activities.map(activity => activity.id)]);
+    if (capacityBlockedRevision.current === dataRevision) return;
+    const attemptKey = JSON.stringify([dataRevision, donationRetry]);
     if (donationAttempt.current === attemptKey) return;
     donationAttempt.current = attemptKey;
     donationSyncInFlight.current = true;
@@ -867,8 +879,12 @@ export default function App({
         if (revision !== authRevision.current) return;
         setState(updated);
         setDonationSyncStatus("idle");
-      }).catch(() => {
-        if (revision === authRevision.current) setDonationSyncStatus("error");
+      }).catch(reason => {
+        if (revision !== authRevision.current) return;
+        if (reason instanceof DonationCapacityError) {
+          capacityBlockedRevision.current = dataRevision;
+          setDonationSyncStatus("capacity");
+        } else setDonationSyncStatus("error");
       }).finally(() => {
         donationSyncInFlight.current = false;
         if (revision === authRevision.current) setBusy(false);
@@ -1737,7 +1753,11 @@ export default function App({
     }
   };
 
-  const publishActivities = async (baseState: ToursState): Promise<ToursState> => {
+  const publishActivities = async (
+    baseState: ToursState,
+    mode: "snapshot" | "continuous",
+    activities = baseState.activities
+  ): Promise<ToursState> => {
       assertCurrentAuthContext();
       if (!publicSharingReady) throw new Error(t("publicSetup"));
       if (!podConnected || !podRoot || !solidFetch || !webId) {
@@ -1745,17 +1765,18 @@ export default function App({
       }
       if (baseState.activeRun) throw new Error("Setze zuerst den aktiven Szenariolauf zurück.");
       const scenarioRunId = createId();
-      const snapshotPayload = publishedActivityCollection(baseState.activities, scenarioRunId, "continuous");
+      const publicMode = mode === "continuous" ? { donationMode: mode } : {};
+      const snapshotPayload = publishedActivityCollection(activities, scenarioRunId, publicMode.donationMode);
       const runContainerUrl = `${storageUrls(podRoot).runs}${scenarioRunId}/`;
       const resourceUrl = `${runContainerUrl}activity.geojson`;
       const manifestUrl = `${runContainerUrl}manifest.ttl`;
       const catalogReference = catalogPublicationReference(podRoot, scenarioRunId);
       const publishedAt = new Date().toISOString();
       const recoveryRun: ActiveRun = validateActiveRun(podRoot, {
-        donationMode: "continuous",
+        donationMode: mode,
         phase: "publishing",
         scenarioRunId,
-        activityIds: baseState.activities.map((activity) => activity.id),
+        activityIds: activities.map((activity) => activity.id),
         resourceUrl,
         manifestUrl,
         runContainerUrl,
@@ -1805,7 +1826,7 @@ export default function App({
             ...catalogReference,
             distributionUrl: resourceUrl,
             publishedAt,
-            donationMode: "continuous",
+            ...publicMode,
           },
           webId,
           solidFetch
@@ -1961,7 +1982,7 @@ export default function App({
 
   const publish = () =>
     mutate(async () => {
-      await publishActivities(state);
+      await publishActivities(state, "continuous");
     });
 
   const resetActiveRun = async (activeRun: ActiveRun): Promise<void> => {
@@ -3179,9 +3200,17 @@ export default function App({
           "Die Solid-Sitzung hat sich während des Löschens geändert. Die sichere Remote-Löschung wurde abgeschlossen."
         );
       }
-      if (replacedDonation && committedSnapshot.state.activities.length > 0) {
+      if (replacedDonation && currentRun) {
+        const mode = currentRun.donationMode ?? "snapshot";
+        const previouslyIncluded = new Set(currentRun.activityIds);
+        const included = mode === "continuous" ? committedSnapshot.state.activities :
+          committedSnapshot.state.activities.filter(activity => previouslyIncluded.has(activity.id));
+        if (!included.length) {
+          setState(committedSnapshot.state);
+          return;
+        }
         try {
-          await publishActivities(committedSnapshot.state);
+          await publishActivities(committedSnapshot.state, mode, included);
           assertOperationIdentity();
         } catch (publicationError) {
           if (
@@ -3642,15 +3671,17 @@ export default function App({
                   <p>{t("donationExplanation")}</p>
                   {state.activeRun && <div className="donation-status" role="status">
                     <strong>{t(state.activeRun.phase === "published" ? "donationPrepared" : state.activeRun.phase === "resetting" ? "donationResetting" : "donationPublishing")}</strong>
-                    <p>{t("donationIncluded", { included: state.activeRun.activityIds.length, additional: state.activities.filter((activity) => !state.activeRun!.activityIds.includes(activity.id)).length })}</p>
-                    <p>{t(state.activeRun.donationMode === "continuous" ? "donationContinuous" : "donationLegacy")}</p>
+                    <p>{t("donationIncluded", { included: donatedActivityIds.size, additional: state.activities.filter(activity => !donatedActivityIds.has(activity.id)).length })}</p>
+                    {state.activeRun.phase === "published" && <p>{t(state.activeRun.donationMode === "continuous" ? "donationContinuous" : "donationLegacy")}</p>}
                     {donationSyncStatus === "syncing" && <p role="status">{t("donationSyncing")}</p>}
+                    {donationSyncStatus === "capacity" && <p role="alert">{t("donationCapacity")}</p>}
                     {donationSyncStatus === "error" && <div role="alert"><p>{t("donationSyncFailed")}</p><button type="button" className="ghost" disabled={busy} onClick={() => setDonationRetry(value => value + 1)}>{t("donationRetry")}</button></div>}
-                    <p>{t("donationNextStep")}</p>
+                    {state.activeRun.phase === "published" && <p>{t("donationNextStep")}</p>}
                     <a href="/notifications">{t("manageRequests")}</a>
                   </div>}
-                  {podConnected && state.activities.length > 0 ? <div className="health-donation-actions">
-                    {state.activeRun ? <button className="danger" disabled={busy} onClick={() => setDonationConfirmation("reset")}>{t("resetDonation")}</button>
+                  {podConnected && (state.activities.length > 0 || state.activeRun) ? <div className="health-donation-actions">
+                    {state.activeRun?.phase === "resetting" ? <button className="danger" disabled={busy} onClick={() => void resetScenario()}>{t("resumeRevocation")}</button>
+                      : state.activeRun ? <button className="danger" disabled={busy} onClick={() => setDonationConfirmation("reset")}>{t("resetDonation")}</button>
                       : <button className="publish" disabled={busy} onClick={() => requestDonation()}>{t("shareDonation")}</button>}
                   </div> : <p className="empty">{t(podConnected ? "noDonationActivities" : "connectForCatalog")}</p>}
                 </section>
@@ -3747,7 +3778,7 @@ export default function App({
                 ? t("draftDeleteQuestion", { name: deleteConfirmation.item.name })
                 : t(
                     deleteConfirmation.donationReplacement
-                      ? "activityDeleteAndReplaceDonationQuestion"
+                      ? state.activeRun?.donationMode === "continuous" ? "activityDeleteAndReplaceDonationQuestion" : "activityDeleteFromSnapshot"
                       : "activityDeleteQuestion",
                     { name: deleteConfirmation.item.name }
                   )}

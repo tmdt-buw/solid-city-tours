@@ -21,8 +21,10 @@ export type ImportRouteLabels = {
 
 const coordinate = (value: unknown): Coordinate | null => {
   if (!Array.isArray(value) || value.length < 2) return null;
-  const longitude = Number(value[0]);
-  const latitude = Number(value[1]);
+  const numeric = (part: unknown) =>
+    typeof part === "number" || (typeof part === "string" && part.trim() !== "") ? Number(part) : NaN;
+  const longitude = numeric(value[0]);
+  const latitude = numeric(value[1]);
   if (
     !Number.isFinite(longitude) ||
     !Number.isFinite(latitude) ||
@@ -80,11 +82,34 @@ export function importGeoJson(text: string, fallbackName: string): ImportedRoute
 const elements = (root: Document | Element, localName: string): Element[] =>
   Array.from(root.getElementsByTagNameNS("*", localName));
 
-const pointFromElement = (element: Element): Coordinate | null => {
-  const latitude = Number(element.getAttribute("lat"));
-  const longitude = Number(element.getAttribute("lon"));
-  return coordinate([longitude, latitude]);
-};
+function gpxSections(parents: Element[], pointName: string) {
+  const lines: MultiLineCoordinates = [];
+  let elapsedMs = 0;
+  let fullyTimed = true;
+  for (const parent of parents) {
+    const line: Coordinate[] = [];
+    let first = NaN;
+    let last = NaN;
+    let chronological = true;
+    for (const element of elements(parent, pointName)) {
+      const lat = element.getAttribute("lat")?.trim();
+      const lon = element.getAttribute("lon")?.trim();
+      if (!lat || !lon) continue;
+      const point = coordinate([Number(lon), Number(lat)]);
+      if (!point) continue;
+      const time = Date.parse(elements(element, "time")[0]?.textContent || "");
+      if (line.length === 0) first = time;
+      if (Number.isFinite(time) && Number.isFinite(last) && time < last) chronological = false;
+      last = time;
+      line.push(point);
+    }
+    if (line.length < 2) continue;
+    lines.push(line);
+    if (chronological && last > first) elapsedMs += last - first;
+    else fullyTimed = false;
+  }
+  return { lines, elapsedMs: fullyTimed ? elapsedMs : 0 };
+}
 
 export function importGpx(
   text: string,
@@ -94,30 +119,9 @@ export function importGpx(
   const document = new DOMParser().parseFromString(text, "application/xml");
   if (document.querySelector("parsererror")) throw new Error("Die GPX-Datei ist ungültig.");
 
-  const segmentElements = elements(document, "trkseg");
-  let timedPoints: Element[] = [];
-  let lines = segmentElements
-    .map((segment) => {
-      const points = elements(segment, "trkpt");
-      timedPoints.push(...points);
-      return points.map(pointFromElement).filter(Boolean) as Coordinate[];
-    })
-    .filter((line) => line.length >= 2);
-
-  if (!lines.length) {
-    const routePoints = elements(document, "rtept");
-    timedPoints = routePoints;
-    const routeLine = routePoints.map(pointFromElement).filter(Boolean) as Coordinate[];
-    if (routeLine.length >= 2) lines = [routeLine];
-  }
+  const tracks = gpxSections(elements(document, "trkseg"), "trkpt");
+  const { lines, elapsedMs } = tracks.lines.length ? tracks : gpxSections(elements(document, "rte"), "rtept");
   if (!isValidGeometry(lines)) throw new Error("GPX enthält keinen nutzbaren Track.");
-
-  const timestamps = timedPoints
-    .map((point) => elements(point, "time")[0]?.textContent || "")
-    .map(Date.parse)
-    .filter(Number.isFinite)
-    .sort((a, b) => a - b);
-  const elapsedMs = timestamps.length >= 2 ? timestamps.at(-1)! - timestamps[0] : 0;
   const name = elements(document, "name")[0]?.textContent?.trim() || fallbackName;
 
   return {
