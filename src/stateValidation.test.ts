@@ -341,4 +341,132 @@ describe("destructive state validation", () => {
       })
     ).toThrow(/resourceUrl/);
   });
+  it("accepts a completed activity with a valid start time and rejects start after completion", () => {
+    const activity = {
+      id: activityId,
+      draftId: "8db47d3b-8a4f-4a74-b086-77c1c7630bf7",
+      name: "Tracked walking tour",
+      activityType: "walking",
+      geometry: [[[7.1, 51.2], [7.2, 51.3]]],
+      completedDate: "2026-09-30",
+      startedAt: "2026-09-30T14:32:00.000Z",
+      completedAt: "2026-09-30T14:47:00.000Z",
+      activitySummary: {
+        distanceMeters: 13_100,
+        activeMinutes: 175,
+        durationSource: "default-speed",
+        derivationModel: "solid-tours-demo-v1",
+        averagePaceMinutesPerKm: 13.4,
+        estimatedSteps: 17_500,
+      },
+    };
+
+    const state = {
+      schemaVersion: 1,
+      drafts: [],
+      activities: [activity],
+      catalogPublications: [],
+      activeRun: null,
+    };
+
+    expect(validateToursState(podRoot, state).activities[0].startedAt).toBe(
+      "2026-09-30T14:32:00.000Z"
+    );
+
+    expect(() =>
+      validateToursState(podRoot, {
+        ...state,
+        activities: [
+          {
+            ...activity,
+            startedAt: "2026-09-30T15:00:00.000Z",
+          },
+        ],
+      })
+    ).toThrow(/Format/);
+});
+  it("accepts a valid active tour session", () => {
+  const draftId = "8db47d3b-8a4f-4a74-b086-77c1c7630bf7";
+
+  const state = validateToursState(podRoot, {
+    schemaVersion: 1,
+    drafts: [
+      {
+        id: draftId,
+        name: "Active tour",
+        routeSource: "drawn",
+        geometry: [[[7.1, 51.2], [7.2, 51.3]]],
+        createdAt: "2026-09-30T10:00:00.000Z",
+        updatedAt: "2026-09-30T10:00:00.000Z",
+      },
+    ],
+    activities: [],
+    catalogPublications: [],
+    activeRun: null,
+    activeTourSession: {
+      draftId,
+      startedAt: "2026-09-30T11:00:00.000Z",
+    },
+  });
+
+  expect(state.activeTourSession).toEqual({
+    draftId,
+    startedAt: "2026-09-30T11:00:00.000Z",
+  });
+});
+
+  it("hydrates a legacy state without an active tour session as null", () => {
+    const state = validateToursState(podRoot, {
+      schemaVersion: 1,
+      drafts: [],
+      activities: [],
+      catalogPublications: [],
+      activeRun: null,
+    });
+
+    expect(state.activeTourSession).toBeNull();
+  });
+
+  it("rejects an active tour session with an invalid start time", () => {
+    const draftId = "8db47d3b-8a4f-4a74-b086-77c1c7630bf7";
+
+    expect(() =>
+      validateToursState(podRoot, {
+        schemaVersion: 1,
+        drafts: [
+          {
+            id: draftId,
+            name: "Active tour",
+            routeSource: "drawn",
+            geometry: [[[7.1, 51.2], [7.2, 51.3]]],
+            createdAt: "2026-09-30T10:00:00.000Z",
+            updatedAt: "2026-09-30T10:00:00.000Z",
+          },
+        ],
+        activities: [],
+        catalogPublications: [],
+        activeRun: null,
+        activeTourSession: {
+          draftId,
+          startedAt: "not-a-date",
+        },
+      })
+    ).toThrow(/aktive Tour/);
+  });
+
+  it("rejects an active tour session that references an unknown draft", () => {
+    expect(() =>
+      validateToursState(podRoot, {
+        schemaVersion: 1,
+        drafts: [],
+        activities: [],
+        catalogPublications: [],
+        activeRun: null,
+        activeTourSession: {
+          draftId: "8db47d3b-8a4f-4a74-b086-77c1c7630bf7",
+          startedAt: "2026-09-30T11:00:00.000Z",
+        },
+      })
+    ).toThrow(/unbekannte gespeicherte Route/);
+  });
 });

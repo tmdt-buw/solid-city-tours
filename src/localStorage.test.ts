@@ -41,6 +41,7 @@ const state: ToursState = {
   ],
   catalogPublications: [],
   activeRun: null,
+  activeTourSession: null,
 };
 
 const memoryStorage = (initial?: string) => {
@@ -64,6 +65,7 @@ describe("browser-local tour state", () => {
       activities: [],
       catalogPublications: [],
       activeRun: null,
+      activeTourSession: null,
     });
   });
 
@@ -92,6 +94,7 @@ describe("browser-local tour state", () => {
       activities: [],
       catalogPublications: [],
       activeRun: null,
+      activeTourSession: null,
     });
   });
 
@@ -113,6 +116,7 @@ describe("browser-local tour state", () => {
       activities: [],
       catalogPublications: [],
       activeRun: null,
+      activeTourSession: null,
     });
   });
 

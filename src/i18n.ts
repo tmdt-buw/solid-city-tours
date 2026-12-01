@@ -154,6 +154,12 @@ const translations = {
   delete: { en: "Delete", de: "Löschen" },
   completedOn: { en: "Completed on", de: "Absolviert am" },
   tourDone: { en: "Record activity", de: "Als absolviert eintragen" },
+  startTour: { en: "Start tour", de: "Tour starten" },
+  tourInProgress: { en: "Tour in progress", de: "Tour läuft" },
+  openActiveTour: { en: "Open active tour", de: "Laufende Tour öffnen" },
+  startedAt: { en: "Started at", de: "Gestartet um" },
+  refreshHealthData: { en: "Refresh health data", de: "Gesundheitsdaten aktualisieren" },
+  completedAt: { en: "Completed at", de: "Beendet um" },
   completedTours: { en: "Activities", de: "Aktivitäten" },
   noCompletedTours: {
     en: "“Tour completed” creates an activity here.",
@@ -399,6 +405,7 @@ const germanToEnglishErrors = new Map<string, string>([
   ["Die Adresse des Solid-Profildokuments ist ungültig.", "The Solid profile document address is invalid."],
   ["Der City-Tours-Status hat ein ungültiges oder unbekanntes Format.", "The City Tours state has an invalid or unknown format."],
   ["Der gespeicherte City-Tours-Status darf keinen veröffentlichten Szenariolauf enthalten.", "The saved City Tours state must not contain a published scenario run."],
+  ["Für diesen Tourzeitraum sind noch keine passenden Gesundheitsdaten verfügbar.", "No matching health data is available for this tour yet. Sync the Health App and try again."],
 ]);
 
 const germanMessagePattern = /(?:\b(?:Die|Der|Das|Ein|Eine|Bitte|Wähle|Setze|Gib|Für|Veröffentlichung|Löschen|Interessen|Szenariolauf|Aktivität|Tourentwurf|Anmeldung|Unsichere|enthaltene)\b|[äöüßÄÖÜ]|\b(?:konnte|nicht|ungültig|geändert|gelöscht|zurückgesetzt|vorhanden|fehlgeschlagen)\b)/;

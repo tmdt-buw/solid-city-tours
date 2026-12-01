@@ -7,10 +7,14 @@ import {
   publishedFeature,
 } from "./domain";
 import { ROUTE_TEMPLATE_IDENTIFIER_PREFIX } from "./routeTemplates";
+
+
 import type {
   ActiveRun,
+  ActiveTourSession,
   AdoptedCatalogRouteReference,
   CompletedActivity,
+  HealthSummary,
   RouteCatalogPublication,
   TourDraft,
   ToursState,
@@ -20,6 +24,80 @@ const validIsoDateTime = (value: unknown): value is string => {
   if (typeof value !== "string") return false;
   const parsed = new Date(value);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString() === value;
+};
+
+const validNullableNonNegativeNumber = (
+  value: unknown
+): value is number | null =>
+  value === null ||
+  (typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0);
+
+const normalizeHealthSummary = (
+  input: unknown
+): HealthSummary | null => {
+  const value = input as Record<string, unknown> | null;
+
+  if (!value) {
+    return null;
+  }
+
+  const allowedKeys = [
+    "steps",
+    "calories",
+    "averageHeartRate",
+    "maxHeartRate",
+    "updatedAt",
+  ];
+
+  if (
+    !Object.keys(value).every((key) =>
+      allowedKeys.includes(key)
+    ) ||
+    !validNullableNonNegativeNumber(value.steps) ||
+    !validNullableNonNegativeNumber(value.calories) ||
+    (value.averageHeartRate !== undefined &&
+      !validNullableNonNegativeNumber(value.averageHeartRate)) ||
+    (value.maxHeartRate !== undefined &&
+      !validNullableNonNegativeNumber(value.maxHeartRate)) ||
+    !validIsoDateTime(value.updatedAt)
+  ) {
+    return null;
+  }
+
+  const averageHeartRate =
+    value.averageHeartRate === undefined
+      ? undefined
+      : value.averageHeartRate;
+
+  const maxHeartRate =
+    value.maxHeartRate === undefined
+      ? undefined
+      : value.maxHeartRate;
+
+  if (
+    value.steps === null &&
+    value.calories === null &&
+    (averageHeartRate === undefined ||
+      averageHeartRate === null) &&
+    (maxHeartRate === undefined ||
+      maxHeartRate === null)
+  ) {
+    return null;
+  }
+
+  return {
+    steps: value.steps,
+    calories: value.calories,
+    ...(averageHeartRate !== undefined
+      ? { averageHeartRate }
+      : {}),
+    ...(maxHeartRate !== undefined
+      ? { maxHeartRate }
+      : {}),
+    updatedAt: value.updatedAt,
+  };
 };
 
 const validAbsoluteHttpUrl = (value: unknown): value is string => {
@@ -119,16 +197,60 @@ const normalizeActivity = (activity: unknown): CompletedActivity | null => {
     typeof value.name !== "string" ||
     !isValidCompletedDate(value.completedDate) ||
     !validIsoDateTime(value.completedAt) ||
+    (value.startedAt !== undefined &&
+      !validIsoDateTime(value.startedAt)) ||
+    (value.startedAt !== undefined &&
+      new Date(value.startedAt).getTime() >
+        new Date(value.completedAt).getTime()) ||
     !isValidGeometry(value.geometry)
   ) {
     return null;
   }
+  const healthSummary =
+    value.healthSummary === undefined
+      ? undefined
+      : normalizeHealthSummary(value.healthSummary);
+
+  if (
+    value.healthSummary !== undefined &&
+    healthSummary === null
+  ) {
+    return null;
+  }
   try {
-    publishedFeature(value, "49f3344a-e58b-4f6a-a874-84e3815620e6");
-    return value;
+    const normalized: CompletedActivity = {
+      ...value,
+      ...(healthSummary ? { healthSummary } : {}),
+    };
+
+    publishedFeature(
+      normalized,
+      "49f3344a-e58b-4f6a-a874-84e3815620e6"
+    );
+
+    return normalized;
   } catch {
     return null;
   }
+};
+
+const normalizeActiveTourSession = (
+  session: unknown
+): ActiveTourSession | null => {
+  const value = session as Record<string, unknown> | null;
+
+  if (
+    !value ||
+    !isUuidV4(value.draftId) ||
+    !validIsoDateTime(value.startedAt)
+  ) {
+    return null;
+  }
+
+  return {
+    draftId: value.draftId,
+    startedAt: value.startedAt,
+  };
 };
 
 const normalizeCatalogPublication = (
@@ -210,6 +332,22 @@ const validateStateCollections = (podRoot: string, input: unknown): ToursState =
   }
   const drafts = state.drafts.map(normalizeDraft);
   const activities = state.activities.map(normalizeActivity);
+  const rawActiveTourSession = state.activeTourSession;
+
+  const activeTourSession =
+    rawActiveTourSession === undefined || rawActiveTourSession === null
+      ? null
+      : normalizeActiveTourSession(rawActiveTourSession);
+
+  if (
+    rawActiveTourSession !== undefined &&
+    rawActiveTourSession !== null &&
+    activeTourSession === null
+  ) {
+    throw new Error(
+      "Der Solid-Tours-Status enthält eine ungültige aktive Tour."
+    );
+  }
   const rawPublications = state.catalogPublications === undefined ? [] : state.catalogPublications;
   if (!Array.isArray(rawPublications)) {
     throw new Error("Der City-Tours-Status hat ein ungültiges oder unbekanntes Format.");
@@ -226,6 +364,16 @@ const validateStateCollections = (podRoot: string, input: unknown): ToursState =
   }
   const publications = catalogPublications as RouteCatalogPublication[];
   const validDrafts = drafts as TourDraft[];
+  if (
+    activeTourSession &&
+    !validDrafts.some(
+      (draft) => draft.id === activeTourSession.draftId
+    )
+  ) {
+    throw new Error(
+      "Die aktive Tour verweist auf eine unbekannte gespeicherte Route."
+    );
+  }
   if (
     new Set(publications.map((publication) => publication.routeTemplateId)).size !== publications.length ||
     new Set(publications.map((publication) => publication.sourceDraftId)).size !== publications.length ||
@@ -248,6 +396,7 @@ const validateStateCollections = (podRoot: string, input: unknown): ToursState =
     drafts: validDrafts,
     activities: activities as CompletedActivity[],
     catalogPublications: publications,
+    activeTourSession,
   };
 };
 

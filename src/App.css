@@ -597,3 +597,15 @@
   .city-tours-app .activity-item { grid-template-columns: 60px minmax(0, 1fr) 24px; gap: 10px; padding: 12px; }
   .city-tours-app .activity-route-preview { width: 60px; }
 }
+
+/* Keep tour controls with the selected route, clear of Leaflet's zoom buttons. */
+.city-tours-app .map-stats { display: flex; flex-wrap: wrap; align-items: center; max-width: calc(100% - 80px); }
+.city-tours-app .map-stats > .map-tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; }
+.city-tours-app .map-tour-actions .tour-start { min-width: 0; }
+.city-tours-app .map-tour-actions .tour-start p { margin: 0; font-size: .875rem; color: var(--navy); }
+.city-tours-app .map-tour-actions .tour-completion { margin: 0; padding: 0; border: 0; }
+.city-tours-app .map-tour-actions button { white-space: normal; min-height: 36px; }
+@container city-tours-layout (max-width: 380px) {
+  .city-tours-app .map-stats { max-width: calc(100% - 64px); }
+  .city-tours-app .map-stats > .map-tour-actions { padding: 6px 8px; }
+}

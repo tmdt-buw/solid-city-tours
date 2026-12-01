@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DERIVATION_MODEL,
   deriveActivitySummary,
+  elapsedTourMinutes,
   isValidCompletedDate,
   MAX_PUBLISHED_ACTIVITIES,
   MAX_PUBLISHED_POINTS,
@@ -20,6 +21,21 @@ describe("activity derivation", () => {
     expect(isValidCompletedDate("2026-08-20")).toBe(true);
     expect(isValidCompletedDate("2026-02-30")).toBe(false);
     expect(isValidCompletedDate("")).toBe(false);
+  });
+  it("calculates the real elapsed tour duration from start and completion times", () => {
+    expect(
+      elapsedTourMinutes(
+        "2026-09-30T14:32:00.000Z",
+        "2026-09-30T14:47:00.000Z"
+      )
+    ).toBe(15);
+
+    expect(() =>
+      elapsedTourMinutes(
+        "2026-09-30T14:47:00.000Z",
+        "2026-09-30T14:32:00.000Z"
+      )
+    ).toThrow(/Endzeit/);
   });
 
   it("previews completion without creating activity identity fields", () => {

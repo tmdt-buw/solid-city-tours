@@ -5,6 +5,8 @@ import ActivityCard from "./ActivityCard";
 import { donationNeedsSync, legacyContinuousDonationAllowed, synchronizeContinuousDonation } from "./continuousDonation";
 import Modal from "./Modal";
 import RouteCatalog from "./RouteCatalog";
+import { loadTourHealthDataFromPod } from "./tourHealth";
+import GoogleHealthConnection from "./GoogleHealthConnection";
 import "./App.css";
 
 import FontAwesomeIcon from "./FontAwesomeIcon";
@@ -38,6 +40,7 @@ import {
   previewActivityCompletion,
   publishedActivityCollection,
   routeDistanceMeters,
+  elapsedTourMinutes,
 } from "./domain";
 import { hasSolidPodAccess, storageModeForIdentity } from "./storageMode";
 import { importRouteFile } from "./importers";
@@ -69,6 +72,7 @@ import {
   safeDeleteContainer,
   setOwnerOnlyIfPresent,
   saveActivityConditionally,
+  updateActivityConditionally,
   saveDraftConditionally,
   saveInterestsIfMissing,
   savePublicRouteTemplate,
@@ -320,6 +324,18 @@ const distanceLabel = (geometry: MultiLineCoordinates, language: ToursLanguage) 
     minimumFractionDigits: 1,
     maximumFractionDigits: 1,
   })} km`;
+const timeLabel = (
+  isoTime: string,
+  language: ToursLanguage
+) =>
+  new Date(isoTime).toLocaleTimeString(
+    language === "de" ? "de-DE" : "en-GB",
+    {
+      hour: "2-digit",
+      minute: "2-digit",
+    }
+  );
+
 
 function CompletionLoadingOverlay({
   activityType,
@@ -478,7 +494,18 @@ export default function App({
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogReport, setCatalogReport] = useState<CatalogRouteDiscoveryReport | null>(null);
   const catalogRequestRevision = useRef(0);
-  const [activeSection, setActiveSection] = useState<WorkspaceSection>("tours");
+  const [googleHealthReturn, setGoogleHealthReturn] = useState<"connected" | "failed" | null>(() => {
+    if (typeof window === "undefined") return null;
+    const value = new URLSearchParams(window.location.search).get("cityToursGoogleHealth");
+    return value === "connected" || value === "failed" ? value : null;
+  });
+  const [activeSection, setActiveSection] = useState<WorkspaceSection>(() => googleHealthReturn ? "activities" : "tours");
+  useEffect(() => {
+    if (!googleHealthReturn) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("cityToursGoogleHealth");
+    window.history.replaceState(window.history.state, "", url.href);
+  }, [googleHealthReturn]);
   const [mobileMapOpen, setMobileMapOpen] = useState(false);
   const [tourQuery, setTourQuery] = useState("");
   const [tourSort, setTourSort] = useState("recent");
@@ -528,9 +555,14 @@ export default function App({
 
   const activateState = useCallback((stored: ToursState) => {
     setState(stored);
-    const firstDraft = stored.drafts[0];
-    if (firstDraft) {
-      setDraft(cloneDraft(firstDraft));
+    // The selected route is UI state, but an in-progress tour is persisted in
+    // the Pod. Re-select its route after login/reload, regardless of draft order.
+    const activeDraft = stored.activeTourSession
+      ? stored.drafts.find((item) => item.id === stored.activeTourSession?.draftId)
+      : undefined;
+    const initialDraft = activeDraft ?? stored.drafts[0];
+    if (initialDraft) {
+      setDraft(cloneDraft(initialDraft));
       setIsEditing(false);
       return;
     }
@@ -1623,59 +1655,233 @@ export default function App({
       setIsEditing(false);
     });
 
-  const handleComplete = async (activityType: ActivityType, completionDate: string) => {
+  const handleStartTour = () =>
+    mutate(async () => {
+      const storedDraft = state.drafts.find((item) => item.id === draft.id);
+
+      if (!storedDraft || (isEditing && !sameDraftContent(storedDraft, draft))) {
+        throw new Error("Speichere die Route, bevor du die Tour startest.");
+      }
+
+      if (!isValidGeometry(storedDraft.geometry)) {
+        throw new Error("Die Tour braucht mindestens zwei Punkte.");
+      }
+
+      if (state.activeTourSession) {
+        throw new Error("Es läuft bereits eine Tour.");
+      }
+
+      const next: ToursState = {
+        ...state,
+        activeTourSession: {
+          draftId: storedDraft.id,
+          startedAt: new Date().toISOString(),
+        },
+      };
+
+      await persistStateForCurrentMode(next, state);
+      setState(next);
+    });
+
+  const handleComplete = async (
+    activityType: ActivityType,
+    completionDate: string
+  ) => {
     const operationRevision = ++completionOperationRevision.current;
     setCompletionInProgress(activityType);
+
     try {
       await mutate(async () => {
         assertCurrentAuthContext();
-        const storedDraft = state.drafts.find((item) => item.id === draft.id);
-        if (!storedDraft || (isEditing && !sameDraftContent(storedDraft, draft))) {
-          throw new Error("Speichere die Route, bevor du sie als gemacht markierst.");
+
+        const storedDraft = state.drafts.find(
+          (item) => item.id === draft.id
+        );
+
+        if (
+          !storedDraft ||
+          (isEditing && !sameDraftContent(storedDraft, draft))
+        ) {
+          throw new Error(
+            "Speichere die Route, bevor du sie als gemacht markierst."
+          );
         }
+
+        const activeTourSession = state.activeTourSession;
+
+        if (
+          !activeTourSession ||
+          activeTourSession.draftId !== storedDraft.id
+        ) {
+          throw new Error(
+            "Starte die Tour, bevor du sie als gemacht markierst."
+          );
+        }
+
         const stateWithDraft = state;
-        const activity = completeTour(storedDraft, completionDate, activityType);
-        let writtenActivity: { etag: string } | null = null;
-        if (podConnected && podRoot && solidFetch && webId) {
-          await saveInterestsIfMissing(podRoot, webId, solidFetch);
-          assertCurrentAuthContext();
-          writtenActivity = await saveActivityConditionally(podRoot, activity, webId, solidFetch);
+
+        let activity = completeTour(
+          storedDraft,
+          completionDate,
+          activityType,
+          activeTourSession.startedAt
+        );
+
+        // Health data is optional.
+        // For now we only verify that Solid Tours can read it.
+        if (
+          podConnected &&
+          podRoot &&
+          solidFetch &&
+          activity.startedAt
+        ) {
+          try {
+            const healthData =
+              await loadTourHealthDataFromPod(
+                podRoot,
+                activity.startedAt,
+                activity.completedAt,
+                solidFetch
+              );
+
+            if (
+              healthData.steps !== null ||
+              healthData.calories !== null ||
+              healthData.averageHeartRate !== null ||
+              healthData.maxHeartRate !== null
+            ) {
+              activity = {
+                ...activity,
+                healthSummary: {
+                  steps: healthData.steps,
+                  calories: healthData.calories,
+                  averageHeartRate: healthData.averageHeartRate,
+                  maxHeartRate: healthData.maxHeartRate,
+                  updatedAt: new Date().toISOString(),
+                },
+              };
+            }
+
+          } catch (healthError) {
+            console.warn(
+              "[Solid Tours] health data could not be loaded:",
+              healthError
+            );
+          }
         }
-        const next = {
+
+        let writtenActivity: { etag: string } | null = null;
+
+        if (
+          podConnected &&
+          podRoot &&
+          solidFetch &&
+          webId
+        ) {
+          await saveInterestsIfMissing(
+            podRoot,
+            webId,
+            solidFetch
+          );
+
+          assertCurrentAuthContext();
+
+          writtenActivity =
+            await saveActivityConditionally(
+              podRoot,
+              activity,
+              webId,
+              solidFetch
+            );
+        }
+
+        const next: ToursState = {
           ...stateWithDraft,
-          activities: [activity, ...stateWithDraft.activities],
+          activeTourSession: null,
+          activities: [
+            activity,
+            ...stateWithDraft.activities,
+          ],
         };
+
         let stateCommitted = false;
+
         try {
-          if (podConnected && podRoot && solidFetch && webId) {
+          if (
+            podConnected &&
+            podRoot &&
+            solidFetch &&
+            webId
+          ) {
             assertCurrentAuthContext();
-            await saveState(podRoot, next, stateWithDraft, webId, solidFetch);
+
+            await saveState(
+              podRoot,
+              next,
+              stateWithDraft,
+              webId,
+              solidFetch
+            );
+
             stateCommitted = true;
             assertCurrentAuthContext();
           } else {
-            await persistStateForCurrentMode(next, stateWithDraft);
+            await persistStateForCurrentMode(
+              next,
+              stateWithDraft
+            );
+
             stateCommitted = true;
           }
         } catch (stateError) {
-          if (!stateCommitted && writtenActivity && podRoot && solidFetch) {
+          if (
+            !stateCommitted &&
+            writtenActivity &&
+            podRoot &&
+            solidFetch
+          ) {
             const compensationErrors: unknown[] = [];
             let deleteError: unknown = null;
+
             try {
-              await deleteActivity(podRoot, activity.id, writtenActivity.etag, solidFetch);
+              await deleteActivity(
+                podRoot,
+                activity.id,
+                writtenActivity.etag,
+                solidFetch
+              );
             } catch (reason) {
               deleteError = reason;
             }
+
             try {
-              if (await activityMasterExists(podRoot, activity.id, solidFetch)) {
-                if (deleteError) compensationErrors.push(deleteError);
+              if (
+                await activityMasterExists(
+                  podRoot,
+                  activity.id,
+                  solidFetch
+                )
+              ) {
+                if (deleteError) {
+                  compensationErrors.push(deleteError);
+                }
+
                 compensationErrors.push(
-                  new Error("Die neu angelegte private Aktivität ist weiterhin im Pod vorhanden.")
+                  new Error(
+                    "Die neu angelegte private Aktivität ist weiterhin im Pod vorhanden."
+                  )
                 );
               }
             } catch (verificationError) {
-              if (deleteError) compensationErrors.push(deleteError);
-              compensationErrors.push(verificationError);
+              if (deleteError) {
+                compensationErrors.push(deleteError);
+              }
+
+              compensationErrors.push(
+                verificationError
+              );
             }
+
             if (compensationErrors.length > 0) {
               throw new AggregateError(
                 [stateError, ...compensationErrors],
@@ -1683,16 +1889,28 @@ export default function App({
               );
             }
           }
+
           if (
             !stateCommitted &&
             isStateConflictError(stateError) &&
             podRoot &&
             solidFetch &&
-            renderedAuthRevision === authRevision.current
+            renderedAuthRevision ===
+              authRevision.current
           ) {
             try {
-              const authoritative = await loadStateSnapshot(podRoot, solidFetch);
-              if (renderedAuthRevision === authRevision.current) setState(authoritative.state);
+              const authoritative =
+                await loadStateSnapshot(
+                  podRoot,
+                  solidFetch
+                );
+
+              if (
+                renderedAuthRevision ===
+                authRevision.current
+              ) {
+                setState(authoritative.state);
+              }
             } catch (reloadError) {
               throw new AggregateError(
                 [stateError, reloadError],
@@ -1700,16 +1918,125 @@ export default function App({
               );
             }
           }
+
           throw stateError;
         }
+
         setState(next);
       });
     } finally {
-      if (operationRevision === completionOperationRevision.current) {
+      if (
+        operationRevision ===
+        completionOperationRevision.current
+      ) {
         setCompletionInProgress(null);
       }
     }
   };
+
+  const handleRefreshHealthData = (
+    activity: CompletedActivity
+  ) =>
+    mutate(async () => {
+      if (
+        !podConnected ||
+        !podRoot ||
+        !solidFetch ||
+        !webId
+      ) {
+        throw new Error(
+          "Gesundheitsdaten können nur mit einer verbundenen Solid-Sitzung aktualisiert werden."
+        );
+      }
+
+      if (!activity.startedAt) {
+        throw new Error(
+          "Für diese ältere Tour ist kein Startzeitpunkt gespeichert."
+        );
+      }
+
+      assertCurrentAuthContext();
+
+      const healthData =
+        await loadTourHealthDataFromPod(
+          podRoot,
+          activity.startedAt,
+          activity.completedAt,
+          solidFetch
+        );
+
+      if (
+        healthData.steps === null &&
+        healthData.calories === null &&
+        healthData.averageHeartRate === null &&
+        healthData.maxHeartRate === null
+      ) {
+        throw new Error(
+          "Für diesen Tourzeitraum sind noch keine passenden Gesundheitsdaten verfügbar."
+        );
+      }
+
+      const updatedActivity: CompletedActivity = {
+        ...activity,
+        healthSummary: {
+          steps: healthData.steps,
+          calories: healthData.calories,
+          averageHeartRate: healthData.averageHeartRate,
+          maxHeartRate: healthData.maxHeartRate,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+
+    await updateActivityConditionally(
+      podRoot,
+      activity,
+      updatedActivity,
+      webId,
+      solidFetch
+    );
+
+    assertCurrentAuthContext();
+
+    const next: ToursState = {
+        ...state,
+        activities: state.activities.map((item) =>
+          item.id === activity.id
+            ? updatedActivity
+            : item
+        ),
+    };
+
+    try {
+        await saveState(
+          podRoot,
+          next,
+          state,
+          webId,
+          solidFetch
+        );
+
+        assertCurrentAuthContext();
+    } catch (stateError) {
+        try {
+          await updateActivityConditionally(
+            podRoot,
+            updatedActivity,
+            activity,
+            webId,
+            solidFetch
+          );
+        } catch (rollbackError) {
+          throw new AggregateError(
+            [stateError, rollbackError],
+            "Die Gesundheitsdaten konnten nicht konsistent gespeichert werden. Lade Solid Tours neu."
+          );
+        }
+
+        throw stateError;
+    }
+
+      setState(next);
+    });
 
   const confirmCompletion = () => {
     setError(null);
@@ -1721,6 +2048,12 @@ export default function App({
       const storedDraft = state.drafts.find((item) => item.id === draft.id);
       if (!storedDraft || (isEditing && !sameDraftContent(storedDraft, draft))) {
         throw new Error("Speichere die Route, bevor du sie als gemacht markierst.");
+      }
+      if (
+        !state.activeTourSession ||
+        state.activeTourSession.draftId !== storedDraft.id
+      ) {
+        throw new Error("Starte die Tour, bevor du sie als gemacht markierst.");
       }
       if (!isValidGeometry(draft.geometry)) {
         throw new Error("Die Tour braucht mindestens zwei Punkte.");
@@ -3473,7 +3806,7 @@ export default function App({
           <nav className="workspace-nav" aria-label={t("workspace")}>
             {(["tours", "discover", "activities", "sharing"] as const).map((section) => <button key={section} type="button"
               aria-current={activeSection === section ? "page" : undefined}
-              onClick={() => { setActiveSection(section); setMobileMapOpen(false); if (section !== "discover") setCatalogPreviewId(null); }}>
+              onClick={() => { setActiveSection(section); if (section !== "activities") setGoogleHealthReturn(null); setMobileMapOpen(false); if (section !== "discover") setCatalogPreviewId(null); }}>
               {t(section === "tours" ? "myTours" : section === "discover" ? "discover" : section === "activities" ? "activities" : "sharing")}
             </button>)}
           </nav>
@@ -3558,9 +3891,7 @@ export default function App({
                     {t("editRoute")}
                   </button>
                 )}
-                <div className="tour-completion">
-                  <button className="primary" disabled={busy || !state.drafts.some((item) => item.id === draft.id) || hasPendingChanges || !isValidGeometry(draft.geometry)} onClick={confirmCompletion}>{t("tourDone")}</button>
-                </div>
+
               </section>
 
               <section className="panel-section list-card">
@@ -3579,8 +3910,14 @@ export default function App({
                     const publication = state.catalogPublications.find(
                       (candidate) => candidate.sourceDraftId === item.id
                     );
+
                     return (
-                      <article className={`draft-item ${item.id === draft.id ? "draft-item--active" : ""}`} key={item.id}>
+                      <article
+                        className={`draft-item ${
+                          item.id === draft.id ? "draft-item--active" : ""
+                        }`}
+                        key={item.id}
+                      >
                         <button
                           className="list-item"
                           disabled={busy}
@@ -3600,21 +3937,48 @@ export default function App({
                               : ` · ${t(item.adoptedFromCatalog ? "privateCopy" : "privateRoute")}`}
                           </small>
                         </button>
+
                         <div className="draft-actions draft-actions--catalog">
-                          <button className="ghost" disabled={busy} onClick={() => duplicateDraft(item)}>{t("duplicate")}</button>
-                          {podConnected && (
-                            publication ? (
-                              <button className="catalog-remove" disabled={busy} onClick={() => requestCatalogRemoval(item)}>{t("removeFromCatalog")}</button>
+                          <button
+                            className="ghost"
+                            disabled={busy}
+                            onClick={() => duplicateDraft(item)}
+                          >
+                            {t("duplicate")}
+                          </button>
+
+                          {podConnected &&
+                            (publication ? (
+                              <button
+                                className="catalog-remove"
+                                disabled={busy}
+                                onClick={() => requestCatalogRemoval(item)}
+                              >
+                                {t("removeFromCatalog")}
+                              </button>
                             ) : isDraftEligibleForCatalogPublication(item) ? (
-                              <button className="catalog-index" disabled={busy} onClick={() => requestCatalogIndex([item])}>{t("indexRoute")}</button>
-                            ) : null
-                          )}
-                          <button className="delete-link" disabled={busy} onClick={() => requestDraftRemoval(item)}>{t("delete")}</button>
+                              <button
+                                className="catalog-index"
+                                disabled={busy}
+                                onClick={() => requestCatalogIndex([item])}
+                              >
+                                {t("indexRoute")}
+                              </button>
+                            ) : null)}
+
+                          <button
+                            className="delete-link"
+                            disabled={busy}
+                            onClick={() => requestDraftRemoval(item)}
+                          >
+                            {t("delete")}
+                          </button>
                         </div>
                       </article>
                     );
                   })}
                 </div>
+
                 {podConnected && uncatalogedDrafts.length > 1 && (
                   <button
                     className="catalog-bulk-button"
@@ -3624,6 +3988,7 @@ export default function App({
                     {t("indexUncatalogedTours")}
                   </button>
                 )}
+
 
               </section>
 
@@ -3637,19 +4002,58 @@ export default function App({
                   onAdopt={adoptRouteFromCatalog} onRetry={() => { void refreshCatalogedRoutes(); }} />
                   : <section className="panel-section"><h2>{t("discover")}</h2><p>{t("connectForCatalog")}</p></section>}
               </div>
+              {activeSection !== "activities" && podConnected && webId && solidFetch &&
+                (window as Window & { __APP_CONFIG__?: { syncWorker?: { serviceWebId?: string } } }).__APP_CONFIG__?.syncWorker?.serviceWebId && (
+                <GoogleHealthConnection webId={webId} fetcher={solidFetch} language={language} backgroundOnly />
+              )}
               <div hidden={activeSection !== "activities"}>
               <section className="panel-section list-card">
                 <div className="section-heading">
                   <h2>{t("completedTours")}</h2>
-                  <strong className="count-badge">{state.activities.length}</strong>
+                  <strong className="count-badge">
+                    {state.activities.length}
+                  </strong>
                 </div>
+
                 <div className="item-list">
+                  {activeSection === "activities" && podConnected && webId && solidFetch && (
+                    <GoogleHealthConnection webId={webId} fetcher={solidFetch} language={language} oauthReturn={googleHealthReturn} />
+                  )}
                   {state.activities.length === 0 && (
                     <p className="empty">{t("noCompletedTours")}</p>
                   )}
+
                   {state.activities.map((activity) => (
-                    <ActivityCard key={activity.id} activity={activity} language={language}
-                      busy={busy} onDelete={() => requestActivityRemoval(activity)} />
+                    <div key={activity.id} className="activity-record">
+                      <ActivityCard activity={activity} language={language}
+                        busy={busy} onDelete={() => requestActivityRemoval(activity)} />
+                      {activity.healthSummary && (
+                        <div className="activity-record__health" aria-label={language === "de" ? "Gesundheitsdaten" : "Health data"}>
+                          {activity.healthSummary.steps != null && (
+                            <div>{t("steps")}: {activity.healthSummary.steps.toLocaleString(numberLocale(language))}</div>
+                          )}
+                          {activity.healthSummary.calories != null && (
+                            <div>{language === "de" ? "Kalorien" : "Calories"}: {activity.healthSummary.calories.toLocaleString(numberLocale(language), { maximumFractionDigits: 1 })} kcal</div>
+                          )}
+                          {activity.healthSummary.averageHeartRate != null && (
+                            <div>{language === "de" ? "Ø Herzfrequenz" : "Avg. heart rate"}: {activity.healthSummary.averageHeartRate.toLocaleString(numberLocale(language), { maximumFractionDigits: 0 })} bpm</div>
+                          )}
+                          {activity.healthSummary.maxHeartRate != null && (
+                            <div>{language === "de" ? "Max. Herzfrequenz" : "Max. heart rate"}: {activity.healthSummary.maxHeartRate.toLocaleString(numberLocale(language), { maximumFractionDigits: 0 })} bpm</div>
+                          )}
+                        </div>
+                      )}
+                      {podConnected && activity.startedAt && (
+                        <button type="button" className="ghost activity-health-refresh" disabled={busy} onClick={() => void handleRefreshHealthData(activity)}>
+                          {t("refreshHealthData")}
+                        </button>
+                      )}
+                      {activity.startedAt && (
+                        <small className="activity-record__timing">
+                          {t("startedAt")}: {timeLabel(activity.startedAt, language)} · {t("completedAt")}: {timeLabel(activity.completedAt, language)} · {t("duration")}: {elapsedTourMinutes(activity.startedAt, activity.completedAt)} {t("minutesShort")}
+                        </small>
+                      )}
+                    </div>
                   ))}
                 </div>
               </section>
@@ -3704,6 +4108,27 @@ export default function App({
 
             <aside className="map-stats" aria-label={t("routeInformation")}>
               <div><span>{t("distance")}</span><strong>{distanceLabel(catalogPreview?.geometry || draft.geometry, language)}</strong></div>
+              {activeSection === "tours" && !catalogPreview && (
+                <div className="map-tour-actions">
+                  <div className="tour-start">
+                    {!state.activeTourSession ? (
+                      <button type="button" className="primary" disabled={busy || !state.drafts.some((item) => item.id === draft.id) || hasPendingChanges || !isValidGeometry(draft.geometry)} onClick={() => void handleStartTour()}>{t("startTour")}</button>
+                    ) : (
+                      <p>{t("tourInProgress")}: {t("startedAt")}: {timeLabel(state.activeTourSession.startedAt, language)}</p>
+                    )}
+                  </div>
+                  {state.activeTourSession?.draftId === draft.id ? (
+                    <div className="tour-completion">
+                      <button type="button" className="primary" disabled={busy || hasPendingChanges || !isValidGeometry(draft.geometry)} onClick={confirmCompletion}>{t("tourDone")}</button>
+                    </div>
+                  ) : state.activeTourSession && (
+                    <button type="button" className="ghost map-active-tour-return" disabled={busy} onClick={() => {
+                      const activeSession = state.activeTourSession;
+                      if (activeSession) selectDraftById(activeSession.draftId);
+                    }}>{t("openActiveTour")}</button>
+                  )}
+                </div>
+              )}
             </aside>
             {isEditing && activeSection === "tours" && (editablePointCount > 0 || geometryHistory.length > 0) && (
               <div className="map-edit-toolbar" role="toolbar" aria-label={t("editRoute")}>

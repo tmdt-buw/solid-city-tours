@@ -15,6 +15,7 @@ const emptyState = (): ToursState => ({
   activities: [],
   catalogPublications: [],
   activeRun: null,
+  activeTourSession: null,
 });
 
 const browserStorage = (): LocalStorageLike | null => {

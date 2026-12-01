@@ -55,7 +55,7 @@ describe("municipal cycling suggestions", () => {
     expect(state.activities).toEqual([]);
     expect(state.activeRun).toBeNull();
     expect(isDraftEligibleForCatalogPublication(state.drafts[0])).toBe(false);
-    const activity = completeTour(state.drafts[0], "2026-10-01", "cycling");
+    const activity = completeTour(state.drafts[0], "2026-10-01", "cycling", "2026-10-01T10:00:00.000Z");
     const donation = publishedActivityCollection([activity], "69020722-f94e-4d99-9aac-37b33d5607c7");
     expect(donation.features).toHaveLength(1);
     expect(donation.features[0].properties.activityType).toBe("cycling");

@@ -154,22 +154,59 @@ export function previewActivityCompletion(
   return deriveActivitySummary({ ...draft, activityType });
 }
 
+const validIsoDateTime = (value: string): boolean => {
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString() === value;
+};
+
+export function elapsedTourMinutes(
+  startedAt: string,
+  completedAt: string
+): number {
+  if (!validIsoDateTime(startedAt) || !validIsoDateTime(completedAt)) {
+    throw new Error("Die Tourzeiten sind ungültig.");
+  }
+
+  const elapsedMilliseconds =
+    new Date(completedAt).getTime() - new Date(startedAt).getTime();
+
+  if (elapsedMilliseconds < 0) {
+    throw new Error("Die Endzeit darf nicht vor der Startzeit liegen.");
+  }
+
+  return Math.max(1, Math.round(elapsedMilliseconds / 60_000));
+}
+
 export function completeTour(
   draft: TourDraft,
   completedDate: string,
-  activityType: ActivityType
+  activityType: ActivityType,
+  startedAt: string
 ): CompletedActivity {
   if (!isValidCompletedDate(completedDate)) {
     throw new Error("Wähle ein gültiges Abschlussdatum.");
   }
+
+  if (!validIsoDateTime(startedAt)) {
+    throw new Error("Die Startzeit der Tour ist ungültig.");
+  }
+
+  const completedAt = new Date().toISOString();
+
+  // Also verifies that completedAt is not before startedAt.
+  elapsedTourMinutes(startedAt, completedAt);
+
   return {
     id: createId(),
     draftId: draft.id,
     name: draft.name,
     activityType,
-    geometry: draft.geometry.map((line) => line.map(([longitude, latitude]) => [longitude, latitude])),
+    geometry: draft.geometry.map((line) =>
+      line.map(([longitude, latitude]) => [longitude, latitude])
+    ),
     completedDate,
-    completedAt: new Date().toISOString(),
+    startedAt,
+    completedAt,
     activitySummary: deriveActivitySummary({ ...draft, activityType }),
   };
 }

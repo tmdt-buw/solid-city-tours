@@ -292,6 +292,14 @@ const localStateWithActivity = {
   activeRun: null,
 };
 
+const localStateWithActiveTour = {
+  ...localStateWithActivity,
+  activeTourSession: {
+    draftId: localStateWithActivity.drafts[0].id,
+    startedAt: "2026-08-20T12:30:00.000Z",
+  },
+};
+
 const podStateWithTwoActivities = {
   ...localStateWithActivity,
   activities: [
@@ -375,6 +383,18 @@ async function acceptCityToursOnboarding(container: HTMLElement): Promise<void> 
 describe("City Tours app shells", () => {
   let container: HTMLDivElement;
   let root: Root;
+
+  it("opens Activities on the Google OAuth return and removes the non-secret URL marker", async () => {
+    const originalUrl = window.location.href;
+    window.history.replaceState(window.history.state, "", "?cityToursGoogleHealth=connected");
+    try {
+      act(() => root.render(createElement(CityToursEmbed, {})));
+      await waitForDom(() => expect(container.querySelector('.workspace-nav button[aria-current="page"]')?.textContent).toBe("Aktivitäten"));
+      expect(new URL(window.location.href).searchParams.has("cityToursGoogleHealth")).toBe(false);
+    } finally {
+      window.history.replaceState(window.history.state, "", originalUrl);
+    }
+  });
 
   it("imports a file directly into an untouched initial editor", async () => {
     act(() => root.render(createElement(CityToursEmbed, {})));
@@ -517,23 +537,73 @@ describe("City Tours app shells", () => {
     expect(after.defaultPrevented).toBe(false);
   });
 
-  it("keeps focus in a confirmation and returns it on Escape", async () => {
-    window.localStorage.setItem(localStateKeyForIdentity(null), JSON.stringify(localStateWithActivity));
-    act(() => root.render(createElement(CityToursEmbed, {})));
-    await waitForDom(() => expect(container.querySelector(".tour-completion .primary")).not.toBeNull());
-    const trigger = container.querySelector<HTMLButtonElement>(".tour-completion .primary")!;
-    trigger.focus();
-    act(() => trigger.click());
-    const dialog = container.querySelector<HTMLDialogElement>("dialog")!;
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    const first = dialog.querySelector<HTMLInputElement>("input")!;
-    first.focus();
-    act(() => first.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true, cancelable: true })));
-    expect(dialog.contains(document.activeElement)).toBe(true);
-    act(() => dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
-    expect(container.querySelector("dialog")).toBeNull();
-    expect(document.activeElement).toBe(trigger);
+
+it("keeps focus in a confirmation and returns it on Escape", async () => {
+  window.localStorage.setItem(
+    localStateKeyForIdentity(null),
+    JSON.stringify(localStateWithActivity)
+  );
+
+  act(() => root.render(createElement(CityToursEmbed, {})));
+
+  // Start a tour before opening the completion dialog.
+  await waitForDom(() =>
+    expect(container.querySelector(".map-stage .map-tour-actions .tour-start .primary")).not.toBeNull()
+  );
+
+  await act(async () => {
+    container
+      .querySelector<HTMLButtonElement>(".tour-start .primary")!
+      .click();
   });
+
+  await waitForDom(() =>
+    expect(container.querySelector(".tour-completion .primary")).not.toBeNull()
+  );
+
+  const trigger =
+    container.querySelector<HTMLButtonElement>(
+      ".tour-completion .primary"
+    )!;
+
+  trigger.focus();
+
+  act(() => trigger.click());
+
+  const dialog = container.querySelector<HTMLDialogElement>("dialog")!;
+
+  expect(dialog.contains(document.activeElement)).toBe(true);
+
+  const first = dialog.querySelector<HTMLInputElement>("input")!;
+  first.focus();
+
+  act(() =>
+    first.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Tab",
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+  );
+
+  expect(dialog.contains(document.activeElement)).toBe(true);
+
+  act(() =>
+    dialog.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      })
+    )
+  );
+
+  expect(container.querySelector("dialog")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+});
+
 
   beforeEach(() => {
     window.localStorage.clear();
@@ -912,8 +982,97 @@ describe("City Tours app shells", () => {
     }
   });
 
-  it("renders an arbitrary authenticated embed from its Pod without standalone chrome", async () => {
+  it("starts a saved tour, persists its start time, and reveals completion controls", async () => {
     podNetworkMocks.loadState.mockResolvedValue(localStateWithActivity);
+    podNetworkMocks.saveState.mockResolvedValue(undefined);
+
+    act(() =>
+      root.render(
+        createElement(CityToursEmbed, {
+          webId: NON_HANNAH_WEB_ID,
+          demoWebId: HANNAH_WEB_ID,
+        })
+      )
+    );
+
+    await waitForDom(() => {
+      expect(container.querySelector<HTMLButtonElement>(".tour-start .primary")).not.toBeNull();
+    });
+
+    expect(container.querySelector(".tour-completion")).toBeNull();
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>(".tour-start .primary")!.click();
+    });
+
+    await waitForDom(() => {
+      expect(container.querySelector(".tour-start")?.textContent).toContain("Tour läuft");
+      expect(container.querySelector(".tour-completion .primary")).not.toBeNull();
+    });
+
+    expect(podNetworkMocks.saveState).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        activeTourSession: expect.objectContaining({
+          draftId: localStateWithActivity.drafts[0].id,
+          startedAt: expect.any(String),
+        }),
+      }),
+      localStateWithActivity,
+      NON_HANNAH_WEB_ID,
+      expect.any(Function)
+    );
+
+    const persistedState = podNetworkMocks.saveState.mock.calls.at(-1)![1] as {
+      activeTourSession: { startedAt: string };
+    };
+    expect(new Date(persistedState.activeTourSession.startedAt).toISOString()).toBe(
+      persistedState.activeTourSession.startedAt
+    );
+  });
+
+  it("restores the active draft after reloading and lets the user return to it from another route", async () => {
+    const activeDraft = localStateWithActiveTour.drafts[0];
+    const otherDraft = {
+      ...activeDraft,
+      id: "a5ab2b14-1e93-4e6b-8afb-4723c2e2d718",
+      name: "Andere gespeicherte Tour",
+      updatedAt: "2026-08-21T12:00:00.000Z",
+    };
+    const persisted = {
+      ...localStateWithActiveTour,
+      // A newer unrelated draft is first, as it can be after reloading the Pod.
+      drafts: [otherDraft, activeDraft],
+    };
+    podNetworkMocks.loadState.mockResolvedValue(persisted);
+
+    act(() => root.render(createElement(CityToursEmbed, { webId: NON_HANNAH_WEB_ID })));
+    await waitForDom(() => {
+      expect(container.querySelector<HTMLInputElement>(".form-grid input")?.value).toBe(activeDraft.name);
+      expect(container.querySelector(".map-stage .tour-completion button")).not.toBeNull();
+    });
+    expect(container.querySelector(".map-stage .tour-start")?.textContent).toContain("Tour läuft");
+    expect(container.querySelector(".map-stage .tour-start button")).toBeNull();
+
+    const otherRouteButton = Array.from(container.querySelectorAll<HTMLButtonElement>(".draft-item .list-item"))
+      .find(button => button.textContent?.includes(otherDraft.name));
+    expect(otherRouteButton).toBeDefined();
+    act(() => otherRouteButton!.click());
+    expect(container.querySelector<HTMLInputElement>(".form-grid input")?.value).toBe(otherDraft.name);
+    expect(container.querySelector(".map-stage .tour-completion button")).toBeNull();
+    const returnButton = container.querySelector<HTMLButtonElement>(".map-active-tour-return")!;
+    expect(returnButton.textContent).toBe("Laufende Tour öffnen");
+    act(() => returnButton.click());
+    expect(container.querySelector<HTMLInputElement>(".form-grid input")?.value).toBe(activeDraft.name);
+    const completeButton = container.querySelector<HTMLButtonElement>(".map-stage .tour-completion button")!;
+    expect(completeButton.disabled).toBe(false);
+    act(() => completeButton.click());
+    expect(container.querySelector(".completion-date-field input")).not.toBeNull();
+    expect(podNetworkMocks.saveState).not.toHaveBeenCalled();
+  });
+
+  it("renders an arbitrary authenticated embed from its Pod without standalone chrome", async () => {
+    podNetworkMocks.loadState.mockResolvedValue(localStateWithActiveTour);
 
     act(() =>
       root.render(
@@ -968,7 +1127,9 @@ describe("City Tours app shells", () => {
       (card) => card.querySelector("h2")?.textContent === "Meine Touren"
     );
     expect(myToursCard).toBeDefined();
-    const tourCompletion = container.querySelector(".panel-section--planner .tour-completion");
+    const tourCompletion = container.querySelector(".map-stage .map-tour-actions .tour-completion");
+    expect(container.querySelector(".planner-panel .tour-start")).toBeNull();
+    expect(container.querySelector(".planner-panel .tour-completion")).toBeNull();
     expect(tourCompletion).not.toBeNull();
     expect(tourCompletion!.lastElementChild).toBe(completeButton);
     expect(container.querySelector(".panel-section--planner .edit-draft-button")?.textContent).toBe(
@@ -1851,7 +2012,7 @@ describe("City Tours app shells", () => {
   });
 
   it("keeps embed state while following controlled English and German language props", async () => {
-    podNetworkMocks.loadState.mockResolvedValue(localStateWithActivity);
+    podNetworkMocks.loadState.mockResolvedValue(localStateWithActiveTour);
     const props = {
       webId: NON_HANNAH_WEB_ID,
       demoWebId: HANNAH_WEB_ID,
@@ -1924,7 +2085,7 @@ describe("City Tours app shells", () => {
   });
 
   it("marks invalid English date input without depending on German error copy", async () => {
-    podNetworkMocks.loadState.mockResolvedValue(localStateWithActivity);
+    podNetworkMocks.loadState.mockResolvedValue(localStateWithActiveTour);
     act(() => root.render(createElement(RawCityToursEmbed, { webId: NON_HANNAH_WEB_ID, language: "en" })));
     await waitForDom(() => expect(container.querySelector(".tour-completion .primary")).not.toBeNull());
     act(() => container.querySelector<HTMLButtonElement>(".tour-completion .primary")!.click());
@@ -2541,7 +2702,7 @@ describe("City Tours app shells", () => {
   });
 
   it("blocks completion for an invalid German calendar date", async () => {
-    podNetworkMocks.loadState.mockResolvedValue(localStateWithActivity);
+    podNetworkMocks.loadState.mockResolvedValue(localStateWithActiveTour);
     act(() => root.render(createElement(RawCityToursEmbed, { webId: NON_HANNAH_WEB_ID, language: "de" })));
     await waitForDom(() => expect(container.querySelector(".tour-completion .primary")).not.toBeNull());
     act(() => container.querySelector<HTMLButtonElement>(".tour-completion .primary")!.click());
@@ -2560,7 +2721,7 @@ describe("City Tours app shells", () => {
   });
 
   it("does not show a success notification after saving a completed tour", async () => {
-    podNetworkMocks.loadState.mockResolvedValue(localStateWithActivity);
+    podNetworkMocks.loadState.mockResolvedValue(localStateWithActiveTour);
     act(() =>
       root.render(
         createElement(CityToursEmbed, {
@@ -2587,7 +2748,22 @@ describe("City Tours app shells", () => {
 
     await waitForDom(() => {
       expect(container.querySelectorAll(".activity-item")).toHaveLength(2);
+      expect(container.querySelector(".tour-completion")).toBeNull();
+      expect(container.querySelector<HTMLButtonElement>(".tour-start .primary")?.textContent).toBe(
+        "Tour starten"
+      );
     });
+    expect(podNetworkMocks.saveState).toHaveBeenLastCalledWith(
+      expect.any(String),
+      expect.objectContaining({ activeTourSession: null }),
+      expect.objectContaining({
+        activeTourSession: expect.objectContaining({
+          draftId: localStateWithActivity.drafts[0].id,
+        }),
+      }),
+      NON_HANNAH_WEB_ID,
+      expect.any(Function)
+    );
     expect(container.querySelector(".activity-item")?.textContent).toContain("Schritte");
     expect(container.querySelector(".notice")).toBeNull();
     expect(container.textContent).not.toContain("Tour als absolvierte Aktivität gespeichert.");
@@ -2597,7 +2773,7 @@ describe("City Tours app shells", () => {
   });
 
   it("creates a cycling activity only after cycling is explicitly selected", async () => {
-    podNetworkMocks.loadState.mockResolvedValue(localStateWithActivity);
+    podNetworkMocks.loadState.mockResolvedValue(localStateWithActiveTour);
     act(() =>
       root.render(
         createElement(CityToursEmbed, {
@@ -2640,6 +2816,7 @@ describe("City Tours app shells", () => {
     expect(podNetworkMocks.saveState).toHaveBeenLastCalledWith(
       expect.any(String),
       expect.objectContaining({
+        activeTourSession: null,
         activities: expect.arrayContaining([
           expect.objectContaining({ activityType: "cycling" }),
         ]),
@@ -2665,7 +2842,7 @@ describe("City Tours app shells", () => {
       window.localStorage.setItem(TOURS_LANGUAGE_STORAGE_KEY, "de");
       podNetworkMocks.resolvePodRoot.mockResolvedValue(podRoot);
       podNetworkMocks.ensureStorage.mockResolvedValue(undefined);
-      podNetworkMocks.loadState.mockResolvedValue(localStateWithActivity);
+      podNetworkMocks.loadState.mockResolvedValue(localStateWithActiveTour);
       podNetworkMocks.saveState.mockResolvedValue(undefined);
       podNetworkMocks.saveActivityConditionally.mockReturnValue(pendingActivity);
       const session: CityToursSession = {
@@ -2741,7 +2918,7 @@ describe("City Tours app shells", () => {
     });
     podNetworkMocks.resolvePodRoot.mockResolvedValue(podRoot);
     podNetworkMocks.ensureStorage.mockResolvedValue(undefined);
-    podNetworkMocks.loadState.mockResolvedValue(localStateWithActivity);
+    podNetworkMocks.loadState.mockResolvedValue(localStateWithActiveTour);
     podNetworkMocks.saveState.mockResolvedValue(undefined);
     podNetworkMocks.saveActivityConditionally.mockReturnValue(pendingActivity);
 
@@ -2781,6 +2958,9 @@ describe("City Tours app shells", () => {
       );
     });
     expect(container.querySelectorAll(".activity-item")).toHaveLength(1);
+    expect(container.querySelector(".tour-completion .primary")).not.toBeNull();
+    expect(container.querySelector(".tour-start")?.textContent).toContain("Tour läuft");
+    expect(podNetworkMocks.saveState).not.toHaveBeenCalled();
   });
 
   it("deletes a completed activity from guest-local history after confirmation", async () => {

@@ -32,6 +32,7 @@ export const EMPTY_STATE: ToursState = {
   activities: [],
   catalogPublications: [],
   activeRun: null,
+  activeTourSession: null,
 };
 
 const normalizeContainer = (url: string) => (url.endsWith("/") ? url : `${url}/`);
@@ -1308,10 +1309,45 @@ export async function saveActivityConditionally(
   );
 }
 
+export async function updateActivityConditionally(
+  podRoot: string,
+  previousActivity: CompletedActivity,
+  nextActivity: CompletedActivity,
+  ownerWebId: string,
+  fetcher: SolidFetch
+): Promise<PrivateGeoJsonSnapshot> {
+  if (
+    previousActivity.id !== nextActivity.id ||
+    previousActivity.draftId !== nextActivity.draftId
+  ) {
+    throw new Error(
+      "Die bestehende Aktivität kann nicht durch eine andere Aktivität ersetzt werden."
+    );
+  }
+
+  const current = await loadActivityMasterSnapshot(
+    podRoot,
+    previousActivity,
+    fetcher
+  );
+
+  return writePrivateGeoJsonConditionally(
+    `${storageUrls(podRoot).activities}${previousActivity.id}.geojson`,
+    completedActivityFeature(nextActivity),
+    current.etag,
+    ownerWebId,
+    fetcher,
+    "Die private Aktivität"
+  );
+}
+
 function completedActivityFeature(activity: CompletedActivity) {
   return {
     type: "Feature",
-    geometry: { type: "MultiLineString", coordinates: activity.geometry },
+    geometry: {
+      type: "MultiLineString",
+      coordinates: activity.geometry,
+    },
     properties: {
       schemaVersion: "1.0",
       source: "solid-tours",
@@ -1320,8 +1356,14 @@ function completedActivityFeature(activity: CompletedActivity) {
       name: activity.name,
       activityType: activity.activityType,
       completedDate: activity.completedDate,
+      ...(activity.startedAt
+        ? { startedAt: activity.startedAt }
+        : {}),
       completedAt: activity.completedAt,
       activitySummary: activity.activitySummary,
+      ...(activity.healthSummary
+        ? { healthSummary: activity.healthSummary }
+        : {}),
     },
   };
 }

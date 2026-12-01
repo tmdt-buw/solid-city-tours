@@ -51,6 +51,14 @@ export type TourDraft = {
   updatedAt: string;
 };
 
+export type HealthSummary = {
+  steps: number | null;
+  calories: number | null;
+  averageHeartRate?: number | null;
+  maxHeartRate?: number | null;
+  updatedAt: string;
+};
+
 export type CompletedActivity = {
   id: string;
   draftId: string;
@@ -58,8 +66,15 @@ export type CompletedActivity = {
   activityType: ActivityType;
   geometry: MultiLineCoordinates;
   completedDate: string;
+  startedAt?: string;
   completedAt: string;
   activitySummary: ActivitySummary;
+  healthSummary?: HealthSummary;
+};
+
+export type ActiveTourSession = {
+  draftId: string;
+  startedAt: string;
 };
 
 export type ActiveRun = {
@@ -99,6 +114,7 @@ export type ToursState = {
   activities: CompletedActivity[];
   catalogPublications: RouteCatalogPublication[];
   activeRun: ActiveRun | null;
+  activeTourSession?: ActiveTourSession | null;
 };
 
 export type PublishedFeature = {
