@@ -147,9 +147,11 @@ images, and dispatches a Dataspace Manager rebuild. Publishing `dist` is intenti
 manifest keeps React and ReactDOM as peer dependencies so an embedded City Tours instance reuses
 the Manager's single React runtime.
 
-## Municipal cycling suggestions
+## Discovering hiking and cycling routes
 
-Discover includes a compact **All tours / Cycling routes** filter. The Wuppertal
+Discover offers **All tours**, **Hiking routes** and **Cycling routes**. Every connected Pod can preview and adopt ten shared Wuppertal templates, including six hiking routes from [Geobasis NRW (TFIS)](https://ogc-api.nrw.de/tfis/v1/collections/wanderwege) and four cycling routes from the municipal catalog. The cycling selection includes two consecutive Nordbahntrasse stages, a continuous R2 stage and a circuit joining R3 and R4 at their common endpoints. Each tour has its own public DCAT record in the Stadt Wuppertal registry and an individual GeoJSON download from the Gesundes Tal Pod. Discover prefers the catalog record when available and uses the bundled coordinates during loading or offline discovery. Existing private copies retain their source attribution. Choosing **Add to my tours** saves a private copy in the current Pod.
+
+The Wuppertal
 cycling adapter reads the existing public catalog entry
 `gesundestal/catalog/ds/e6fe12d6-4690-4986-812b-02155a8f03fc.ttl#it` and follows its
 current GeoJSON distribution using anonymous, bounded requests. It does not publish

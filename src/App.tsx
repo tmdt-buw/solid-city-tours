@@ -4,6 +4,7 @@ import TourMap from "./TourMap";
 import ActivityCard from "./ActivityCard";
 import { donationNeedsSync, legacyContinuousDonationAllowed, synchronizeContinuousDonation } from "./continuousDonation";
 import Modal from "./Modal";
+import { wuppertalTourSelection } from "./wuppertalTourSelection";
 import RouteCatalog from "./RouteCatalog";
 import { loadTourHealthDataFromPod } from "./tourHealth";
 import GoogleHealthConnection from "./GoogleHealthConnection";
@@ -931,6 +932,7 @@ export default function App({
     const catalogAuthRevision = authRevision.current;
     const requestRevision = ++catalogRequestRevision.current;
     setCatalogLoading(true);
+    setCatalogedRoutes((current) => current.length ? current : wuppertalTourSelection);
     setCatalogError(null);
     try {
       const routes = await discoverCatalogedRoutes({
@@ -1979,10 +1981,10 @@ export default function App({
       const updatedActivity: CompletedActivity = {
         ...activity,
         healthSummary: {
-          steps: healthData.steps,
-          calories: healthData.calories,
-          averageHeartRate: healthData.averageHeartRate,
-          maxHeartRate: healthData.maxHeartRate,
+          steps: healthData.unavailable?.includes("steps") ? activity.healthSummary?.steps ?? null : healthData.steps,
+          calories: healthData.unavailable?.includes("calories") ? activity.healthSummary?.calories ?? null : healthData.calories,
+          averageHeartRate: healthData.unavailable?.includes("heartRate") ? activity.healthSummary?.averageHeartRate ?? null : healthData.averageHeartRate,
+          maxHeartRate: healthData.unavailable?.includes("heartRate") ? activity.healthSummary?.maxHeartRate ?? null : healthData.maxHeartRate,
           updatedAt: new Date().toISOString(),
         },
       };
@@ -3994,7 +3996,7 @@ export default function App({
 
               </div>
               <div hidden={activeSection !== "discover"}>
-                {podConnected && !onboardingPublicRegistries.length && <section className="panel-section"><p>{language === "de" ? "Der gemeinsame Katalog benötigt eine eingerichtete öffentliche Registry. Deinen privaten Tourbereich kannst du bereits nutzen." : "The shared catalog needs a configured public registry. Your private tour space is already available."}</p><button className="primary" disabled={busy} onClick={() => requestPublicSetup()}>{t("publicSetup")}</button></section>}
+                {podConnected && !onboardingPublicRegistries.length && <section className="panel-section"><p>{language === "de" ? "Die Wuppertaler Routenauswahl ist verfügbar. Über eine öffentliche Registry findest du zusätzlich Touren anderer Teilnehmender." : "The Wuppertal route selection is available. Connect a public registry to also discover tours from other participants."}</p><button className="primary" disabled={busy} onClick={() => requestPublicSetup()}>{t("publicSetup")}</button></section>}
                 {podConnected ? <RouteCatalog routes={availableCatalogRoutes} discoveredCount={catalogedRoutes.length}
                   loading={catalogLoading} error={catalogError ? localizeUserFacingMessage(catalogError, language) : null} report={catalogReport}
                   previewId={catalogPreviewId} busy={busy} language={language}
@@ -4077,6 +4079,10 @@ export default function App({
                     <strong>{t(state.activeRun.phase === "published" ? "donationPrepared" : state.activeRun.phase === "resetting" ? "donationResetting" : "donationPublishing")}</strong>
                     <p>{t("donationIncluded", { included: donatedActivityIds.size, additional: state.activities.filter(activity => !donatedActivityIds.has(activity.id)).length })}</p>
                     {state.activeRun.phase === "published" && <p>{t(state.activeRun.donationMode === "continuous" ? "donationContinuous" : "donationLegacy")}</p>}
+                    {state.activeRun.phase === "published" && <label>
+                      {language === "de" ? "Freigabelink für den Urban Data Explorer" : "Sharing link for the Urban Data Explorer"}
+                      <input type="text" readOnly value={state.activeRun.resourceUrl} onFocus={event => event.currentTarget.select()} />
+                    </label>}
                     {donationSyncStatus === "syncing" && <p role="status">{t("donationSyncing")}</p>}
                     {donationSyncStatus === "capacity" && <p role="alert">{t("donationCapacity")}</p>}
                     {donationSyncStatus === "error" && <div role="alert"><p>{t("donationSyncFailed")}</p><button type="button" className="ghost" disabled={busy} onClick={() => setDonationRetry(value => value + 1)}>{t("donationRetry")}</button></div>}

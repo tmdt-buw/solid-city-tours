@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { CYCLING_SOURCE_PAGE, CYCLING_LICENSE_URL } from "./municipalCyclingRoutes";
+import { wuppertalTourSources } from "./wuppertalTourSelection";
 import { catalogRouteKey, type CatalogedRoute } from "./routeTemplates";
 import type { CatalogRouteDiscoveryReport } from "./catalog";
 import { translate, type ToursLanguage } from "./i18n";
@@ -20,9 +21,9 @@ export default function RouteCatalog({ routes, discoveredCount, loading, error, 
   const t = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate(language, key, values);
   const [query, setQuery] = useState("");
   const [distance, setDistance] = useState("all");
-  const [category, setCategory] = useState<"all" | "cycling">("all");
+  const [category, setCategory] = useState<"all" | NonNullable<CatalogedRoute["category"]>>("all");
   const matches = useMemo(() => routes.filter((route) =>
-    (category === "all" || route.category === "cycling") &&
+    (category === "all" || route.category === category) &&
     `${route.name} ${route.publisher}`.toLocaleLowerCase(language).includes(query.trim().toLocaleLowerCase(language)) &&
     (distance === "all" || (distance === "short" ? route.distanceMeters <= 5000 : route.distanceMeters > 5000))
   ), [routes, query, distance, language, category]);
@@ -32,6 +33,7 @@ export default function RouteCatalog({ routes, discoveredCount, loading, error, 
     <div className="section-heading"><h2>{t("catalogedTours")}</h2><strong className="count-badge">{matches.length}</strong></div>
     <div className="catalog-categories" role="group" aria-label={t("routeCategory")}>
       <button type="button" aria-pressed={category === "all"} onClick={() => setCategory("all")}>{t("allTours")}</button>
+      <button type="button" aria-pressed={category === "walking"} onClick={() => setCategory("walking")}>{t("hikingRoutes")}</button>
       <button type="button" aria-pressed={category === "cycling"} onClick={() => setCategory("cycling")}>{t("cyclingRoutes")}</button>
     </div>
     {category === "cycling" && <p className="help-text">{t("cyclingRoutesHint")}</p>}
@@ -67,7 +69,11 @@ export default function RouteCatalog({ routes, discoveredCount, loading, error, 
       </article>)}
     </div>
     <details className="catalog-about"><summary>{t("aboutRouteCopies")}</summary><p className="help-text">{t("catalogCopyExplanation")}</p></details>
-    {routes.some(route => route.category === "cycling") && <p className="catalog-source-credit">
+    {matches.some(route => route.category === "walking") && <p className="catalog-source-credit">
+      {t("hikingRoutes")} · <a href={wuppertalTourSources.walking.sourceUrl} target="_blank" rel="noreferrer">Geobasis NRW</a>
+      {" · "}<a href={wuppertalTourSources.walking.licenseUrl} target="_blank" rel="noreferrer">{wuppertalTourSources.walking.license}</a>
+    </p>}
+    {matches.some(route => route.category === "cycling") && <p className="catalog-source-credit">
       {t("cyclingDataSource")} <a href={CYCLING_SOURCE_PAGE} target="_blank" rel="noreferrer">Stadt Wuppertal</a>
       {" · "}<a href={CYCLING_LICENSE_URL} target="_blank" rel="noreferrer">CC BY 4.0</a>
     </p>}

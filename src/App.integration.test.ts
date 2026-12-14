@@ -425,12 +425,16 @@ describe("City Tours app shells", () => {
     const routes = [
       { ...firstCatalogRoute, name: "Sambatrasse", category: "cycling" },
       { ...firstCatalogRoute, name: "Schwarzbachtrasse", category: "cycling", routeTemplateId: "49f3344a-e58b-4f6a-a874-84e3815620e6" },
-      { ...firstCatalogRoute, name: "Community walk", datasetUrl: "https://pods.example/other/catalog/route.ttl#it" },
+      { ...firstCatalogRoute, name: "Community walk", category: "walking", datasetUrl: "https://pods.example/other/catalog/route.ttl#it" },
     ];
     catalogMocks.discoverCatalogedRoutes.mockResolvedValue(routes);
     act(() => root.render(createElement(CityToursEmbed, { webId: NON_HANNAH_WEB_ID })));
     await waitForDom(() => expect(container.querySelectorAll(".catalog-route-item")).toHaveLength(3));
-    await act(async () => container.querySelectorAll<HTMLButtonElement>(".catalog-categories button")[1].click());
+    const categoryButton = (label: string) => Array.from(container.querySelectorAll<HTMLButtonElement>(".catalog-categories button")).find(button => button.textContent === label)!;
+    await act(async () => categoryButton("Wanderrouten").click());
+    expect(container.querySelectorAll(".catalog-route-item")).toHaveLength(1);
+    expect(container.querySelector(".catalog-route-item")?.textContent).toContain("Community walk");
+    await act(async () => categoryButton("Radrouten").click());
     expect(container.querySelectorAll(".catalog-route-item")).toHaveLength(2);
     await act(async () => container.querySelectorAll<HTMLButtonElement>(".catalog-preview")[1].click());
     expect(container.querySelector(".catalog-route-item.is-previewed")?.textContent).toContain("Schwarzbachtrasse");
@@ -485,9 +489,9 @@ describe("City Tours app shells", () => {
     act(() => root.render(createElement(CityToursEmbed, { webId: NON_HANNAH_WEB_ID })));
     await waitForDom(() => expect(container.querySelector(".catalog-status [role='alert']")?.textContent).toContain("Der Katalog konnte nicht aktualisiert werden"));
     expect(container.querySelector(".workspace-error")).toBeNull();
-    expect(container.querySelector(".catalog-route-list .empty")?.textContent).not.toContain("Keine öffentlichen");
+    expect(container.querySelector(".catalog-route-item")?.textContent).toContain("Marscheider Wald");
     await act(async () => container.querySelector<HTMLButtonElement>(".catalog-retry")!.click());
-    await waitForDom(() => expect(container.querySelector(".catalog-adopt")).not.toBeNull());
+    await waitForDom(() => expect(container.querySelector(".catalog-route-item")?.textContent).toContain("Katalogroute"));
     expect(container.querySelector(".catalog-status [role='alert']")).toBeNull();
   });
 

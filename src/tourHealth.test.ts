@@ -111,6 +111,17 @@ describe("tour health data", () => {
     expect(result.matchedCalorieIntervals).toBe(2);
   });
 
+  it("keeps measured steps when another interval is unreadable", async () => {
+    const fetcher = vi.fn(async (url: string) => url.includes("heartRate")
+      ? new Response(null,{status:403})
+      : new Response(url.includes("steps") ? '@prefix h: <http://example.org/health#> . <#m> h:startTime "2026-10-03T10:00:00Z"; h:endTime "2026-10-03T10:05:00Z"; h:steps "50".' : ''));
+    const result = await loadTourHealthDataFromPod('https://pod.example/user/', '2026-10-03T10:00:00Z',
+      '2026-10-03T10:05:00Z', fetcher as unknown as typeof fetch);
+    expect(result.steps).toBe(50);
+    expect(result.averageHeartRate).toBeNull();
+    expect(result.unavailable).toEqual(['heartRate']);
+  });
+
   it("returns null when no matching health data exists", async () => {
     const fetcher = vi.fn(async () => {
       return new Response(

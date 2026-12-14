@@ -19,6 +19,7 @@ import {
 } from "@inrupt/solid-client";
 import { describe, expect, it } from "vitest";
 import {
+  hasOnlyOwnerAndDirectReaders,
   assertOwnerOnlyAcl,
   assertOwnerPublicReadAcl,
   createOwnerOnlyAcl,
@@ -34,6 +35,18 @@ const ACL = "http://www.w3.org/ns/auth/acl#";
 const RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type";
 
 describe("owner-only WebACL", () => {
+  it("preserves only explicit, individual read-only activity access", () => {
+    const resource = addMockResourceAclTo(mockFileFrom(resourceUrl));
+    const own = createOwnerOnlyAcl(resource, ownerWebId);
+    const shared = setAgentResourceAccess(own, foreignWebId, access);
+    expect(hasOnlyOwnerAndDirectReaders(shared, ownerWebId, resourceUrl)).toBe(true);
+    for (const unsafe of [setPublicResourceAccess(shared, access),
+      setGroupResourceAccess(shared,groupUrl,access), setAgentDefaultAccess(shared, foreignWebId,access),
+      setAgentResourceAccess(shared,foreignWebId,{...access,write:true})]) {
+      expect(hasOnlyOwnerAndDirectReaders(unsafe, ownerWebId, resourceUrl)).toBe(false);
+    }
+  });
+
   it("starts from an empty resource ACL and drops inherited or stale grants", () => {
     const resource = addMockResourceAclTo(mockFileFrom(resourceUrl));
     let dirtyAcl = getResourceAcl(resource);

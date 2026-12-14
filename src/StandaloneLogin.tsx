@@ -1,3 +1,4 @@
+import AccountEntry from "./standalone/AccountEntry";
 import LoginParticleCloud from "./standalone/LoginParticleCloud";
 import { FormEvent, useId, useMemo, useState } from "react";
 import "./StandaloneLogin.css";
@@ -197,6 +198,7 @@ export default function StandaloneLogin({
                 <LanguageToggle language={language} onChange={onLanguageChange} />
               </div>
             )}
+            <AccountEntry language={language} onLogin={onLogin} disabled={busy} />
             <button
               className="city-tours-login__submit"
               type="submit"

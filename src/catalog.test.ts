@@ -48,6 +48,7 @@ import {
   removeCatalogEntry,
   saveCatalogProfileMetadata,
 } from "./catalog";
+import { wuppertalTourSelection } from "./wuppertalTourSelection";
 import {
   ROUTE_TEMPLATE_IDENTIFIER_PREFIX,
   ROUTE_TEMPLATE_THEME,
@@ -88,11 +89,11 @@ describe("City Tours catalog publication", () => {
     });
   });
 
-  it("keeps community templates available when the municipal source fails", async () => {
+  it("keeps the Wuppertal selection available with an empty registry and an offline municipal source", async () => {
     catalogApiMocks.discoverPublicDatasets.mockResolvedValue([]);
     solidClientMocks.getSolidDataset.mockRejectedValue(new Error("municipal source offline"));
     const routes = await discoverCatalogedRoutes({ webId: HANNAH_WEB_ID, fetcher: vi.fn(), includeMunicipalRoutes: true });
-    expect(routes).toEqual([]);
+    expect([...routes]).toEqual(wuppertalTourSelection);
     expect(getCatalogedRouteDiscoveryReport(routes)?.failures).toEqual([
       expect.objectContaining({ code: "source-unavailable", identifier: "Radrouten Wuppertal" }),
     ]);
@@ -111,10 +112,19 @@ describe("City Tours catalog publication", () => {
       { type: "Feature", properties: { ROUTE: "Sambatrasse" }, geometry: { type: "LineString", coordinates: [[7.1, 51.2], [7.11, 51.21]] } },
     ] }), { headers: { "Content-Type": "application/json" } }));
     const routes = await discoverCatalogedRoutes({ webId: HANNAH_WEB_ID, fetcher: vi.fn(), anonymousFetch, includeMunicipalRoutes: true });
-    expect(routes.map(route => route.name)).toEqual(["Sambatrasse"]);
+    expect(routes.filter(route => route.sharedTemplate)).toEqual(wuppertalTourSelection);
+    expect(routes.filter(route => !route.sharedTemplate).map(route => route.name)).toEqual(["Sambatrasse"]);
     expect(getCatalogedRouteDiscoveryReport(routes)?.failures).toEqual([
       expect.objectContaining({ code: "source-unavailable", identifier: "City Tours" }),
     ]);
+  });
+
+  it("shows all ten shared templates when both remote catalogs fail", async () => {
+    catalogApiMocks.discoverPublicDatasets.mockRejectedValue(new Error("registry unavailable"));
+    solidClientMocks.getSolidDataset.mockRejectedValue(new Error("municipal source unavailable"));
+    const routes = await discoverCatalogedRoutes({ webId: HANNAH_WEB_ID, fetcher: vi.fn(), includeMunicipalRoutes: true });
+    expect([...routes]).toEqual(wuppertalTourSelection);
+    expect(getCatalogedRouteDiscoveryReport(routes)?.failures.map(failure => failure.identifier)).toEqual(["City Tours", "Radrouten Wuppertal"]);
   });
 
   it("writes explicitly confirmed vCard profile metadata and verifies it", async () => {

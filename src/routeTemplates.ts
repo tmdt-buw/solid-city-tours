@@ -7,6 +7,7 @@ import {
   routeDistanceMeters,
 } from "./domain";
 import type {
+  ActivityType,
   AdoptedCatalogRouteReference,
   MultiLineCoordinates,
   RouteCatalogPublication,
@@ -34,7 +35,10 @@ export type RouteTemplateSnapshot = {
 
 export type CatalogedRoute = {
   routeTemplateId: string;
-  category?: "cycling";
+  category?: ActivityType;
+  sharedTemplate?: true;
+  // Earlier private copies identified a curated route by its source collection and template ID.
+  sourceCollection?: Pick<AdoptedCatalogRouteReference, "datasetUrl" | "distributionUrl">;
   identifier: string;
   name: string;
   description: string;
@@ -69,11 +73,13 @@ export const catalogRouteReference = (
  */
 export const isSameCatalogRouteReference = (
   reference: AdoptedCatalogRouteReference,
-  route: Pick<CatalogedRoute, "routeTemplateId" | "datasetUrl" | "distributionUrl">
+  route: Pick<CatalogedRoute, "routeTemplateId" | "datasetUrl" | "distributionUrl" | "sourceCollection">
 ): boolean =>
   reference.routeTemplateId === route.routeTemplateId &&
   (reference.datasetUrl === route.datasetUrl ||
-    reference.distributionUrl === route.distributionUrl);
+    reference.distributionUrl === route.distributionUrl ||
+    reference.datasetUrl === route.sourceCollection?.datasetUrl ||
+    reference.distributionUrl === route.sourceCollection?.distributionUrl);
 
 type PublishedCatalogRouteReference = Pick<
   RouteCatalogPublication,
@@ -173,10 +179,10 @@ export function availableCatalogedRoutes(
   }: CatalogRouteAvailabilityContext = {}
 ): CatalogedRoute[] {
   const belongsToCurrentPod = (route: CatalogedRoute): boolean =>
-    sameWebId(route.creatorWebId, currentWebId) ||
-    routeBelongsToPod(route, currentPodRoot) ||
-    ownPublications.some((publication) =>
-      isSamePublishedCatalogRoute(publication, route)
+    !route.sharedTemplate && (
+      sameWebId(route.creatorWebId, currentWebId) ||
+      routeBelongsToPod(route, currentPodRoot) ||
+      ownPublications.some((publication) => isSamePublishedCatalogRoute(publication, route))
     );
   const explicitlyAdopted = (route: CatalogedRoute): boolean =>
     drafts.some(

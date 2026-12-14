@@ -23,6 +23,7 @@ export type TourHealthData = {
   matchedStepIntervals: number;
   matchedCalorieIntervals: number;
   matchedHeartRateSamples: number;
+  unavailable: ("steps" | "calories" | "heartRate")[];
 };
 
 type SolidFetch = typeof fetch;
@@ -237,10 +238,10 @@ export async function loadTourHealthDataFromPod(
   }
 
   const [
-    stepIntervals,
-    calorieIntervals,
-    heartRateIntervals,
-  ] = await Promise.all([
+    stepsRead,
+    caloriesRead,
+    pulseRead,
+  ] = await Promise.allSettled([
     loadIntervalFile(
       podRoot,
       "stepsIntervals.ttl",
@@ -258,6 +259,17 @@ export async function loadTourHealthDataFromPod(
       fetcher
     ),
   ]);
+
+  if ([stepsRead, caloriesRead, pulseRead].every(result => result.status === "rejected")) {
+    throw new Error("Keine der Gesundheitsdateien konnte gelesen werden.");
+  }
+  const unavailable: TourHealthData['unavailable'] = [];
+  if (stepsRead.status === "rejected") unavailable.push('steps');
+  if (caloriesRead.status === "rejected") unavailable.push('calories');
+  if (pulseRead.status === "rejected") unavailable.push('heartRate');
+  const stepIntervals = stepsRead.status === "fulfilled" ? stepsRead.value : [];
+  const calorieIntervals = caloriesRead.status === "fulfilled" ? caloriesRead.value : [];
+  const heartRateIntervals = pulseRead.status === "fulfilled" ? pulseRead.value : [];
 
   const matchingSteps =
     stepIntervals.filter((interval) => {
@@ -357,6 +369,7 @@ export async function loadTourHealthDataFromPod(
     calories,
     averageHeartRate,
     maxHeartRate,
+    unavailable,
     matchedStepIntervals:
       matchingSteps.length,
     matchedCalorieIntervals:

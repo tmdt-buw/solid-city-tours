@@ -86,7 +86,9 @@ describe("StandaloneLogin", () => {
     expect(
       container.querySelector(".city-tours-login > .city-tours-login__language")
     ).toBeNull();
-    expect(languageControl?.parentElement?.nextElementSibling).toBe(
+    const register = container.querySelector(".ds-account-button--register");
+    expect(languageControl?.parentElement?.nextElementSibling).toBe(register);
+    expect(register?.nextElementSibling).toBe(
       container.querySelector(".city-tours-login__submit")
     );
     const loginIcon = container.querySelector(

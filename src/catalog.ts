@@ -1,4 +1,5 @@
 import { CYCLING_CATALOG_URL, loadMunicipalCyclingRoutes } from "./municipalCyclingRoutes";
+import { mergeWuppertalTourSelection, wuppertalTourSelection } from "./wuppertalTourSelection";
 import { profileDocumentUrl } from "./solidProfile";
 import {
   discoverPublicDatasets,
@@ -632,7 +633,6 @@ export async function discoverCatalogedRoutes({
       discoverCatalogedRoutes({ podRoot, webId, fetcher, anonymousFetch, applicationOrigin }),
       loadMunicipalCyclingRoutes(anonymousFetch),
     ]);
-    if (templates.status === "rejected" && cycling.status === "rejected") throw templates.reason;
     const templateRoutes = templates.status === "fulfilled" ? templates.value : [];
     const report = templates.status === "fulfilled" ? getCatalogedRouteDiscoveryReport(templates.value) : null;
     const failures: CatalogRouteDiscoveryFailure[] = [...(report?.failures || [])];
@@ -642,9 +642,9 @@ export async function discoverCatalogedRoutes({
       if (result.status === "rejected") failures.push({ code: "source-unavailable", identifier, datasetUrl,
         distributionUrl: "", message: failureMessage(result.reason) });
     }
-    return attachDiscoveryReport([...templateRoutes, ...(cycling.status === "fulfilled" ? cycling.value : [])], {
-      candidateCount: (report?.candidateCount || 0) + 1,
-      processedCount: (report?.processedCount || 0) + 1,
+    return attachDiscoveryReport([...mergeWuppertalTourSelection(templateRoutes), ...(cycling.status === "fulfilled" ? cycling.value : [])], {
+      candidateCount: (report?.candidateCount || 0) + wuppertalTourSelection.length + 1,
+      processedCount: (report?.processedCount || 0) + wuppertalTourSelection.length + 1,
       truncatedCount: report?.truncatedCount || 0,
       failures,
     });

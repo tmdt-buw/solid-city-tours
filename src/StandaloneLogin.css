@@ -1,7 +1,7 @@
 .city-tours-login {
-  --login-ink: #0f172a;
-  --login-muted: #64748b;
-  --login-line: #dbe3f3;
+  --login-ink: #172c48;
+  --login-muted: #52647a;
+  --login-line: #dce4ef;
   --city-tours-login-layout-height: 100vh;
   --city-tours-login-layout-height: 100dvh;
   box-sizing: border-box;
@@ -67,7 +67,7 @@
   height: 32px;
   min-height: 32px;
   padding: 5px 28px 5px 10px;
-  color: #0f172a;
+  color: #172c48;
   font: inherit;
   font-size: 0.86rem;
   font-weight: 700;
@@ -116,7 +116,7 @@
   gap: 18px;
   padding: 24px;
   color: #fff;
-  background: linear-gradient(120deg, #0f172a 0%, #0b4ea2 48%, #fff 100%);
+  background: linear-gradient(120deg, #172c48 0%, #0b4ea2 48%, #fff 100%);
 }
 
 .city-tours-login .city-tours-login__hero-left {
@@ -175,7 +175,7 @@
 .city-tours-login .city-tours-login__label {
   display: block;
   margin-bottom: 8px;
-  color: #0f172a;
+  color: #172c48;
   font-size: 0.82rem;
   font-weight: 900;
   letter-spacing: 0.2px;
@@ -213,7 +213,7 @@
 }
 
 .city-tours-login .city-tours-login__provider--active {
-  border-color: #b9d4ff;
+  border-color: #275dac;
   background: #fff;
   box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15), 0 14px 30px rgba(15, 23, 42, 0.12);
 }
@@ -229,7 +229,7 @@
   background: #fff;
 }
 
-.city-tours-login .city-tours-login__provider--active .city-tours-login__radio { border-color: #1d4ed8; }
+.city-tours-login .city-tours-login__provider--active .city-tours-login__radio { border-color: #275dac; }
 .city-tours-login .city-tours-login__provider--active .city-tours-login__radio::after {
   content: "";
   position: absolute;
@@ -238,13 +238,13 @@
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #1d4ed8;
+  background: #275dac;
   transform: translate(-50%, -50%);
 }
 
 .city-tours-login .city-tours-login__provider-copy { min-width: 0; display: grid; gap: 2px; }
 .city-tours-login .city-tours-login__provider-copy strong {
-  color: #0f172a;
+  color: #172c48;
   font-size: 0.9rem;
   font-weight: 800;
 }
@@ -265,14 +265,14 @@
   color: var(--login-ink);
   font: inherit;
   font-size: 0.88rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  border: 1px solid #c1ccdc;
+  border-radius: 10px;
   outline: none;
   background: #fff;
 }
 
 .city-tours-login .city-tours-login__input:focus {
-  border-color: #b9d4ff;
+  border-color: #275dac;
   box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15);
 }
 .city-tours-login .city-tours-login__input--invalid { border-color: #dc6b65; }
@@ -286,7 +286,7 @@
   display: grid;
   place-items: center;
   padding: 0;
-  color: #64748b;
+  color: #52647a;
   font: inherit;
   font-size: 1.1rem;
   line-height: 1;
@@ -344,16 +344,16 @@
   font-size: 0.88rem;
   font-weight: 800;
   border: 0;
-  border-radius: 14px;
-  background: linear-gradient(120deg, #1d4ed8 0%, #2563eb 100%);
-  box-shadow: 0 12px 26px rgba(37, 99, 235, 0.3);
+  border-radius: 999px;
+  background: #275dac;
+  box-shadow: 0 1px 3px rgb(23 44 72 / 8%);
   cursor: pointer;
 }
 
 .city-tours-login .city-tours-login__provider:focus-visible,
 .city-tours-login .city-tours-login__clear:focus-visible,
 .city-tours-login .city-tours-login__submit:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, 0.3);
+  outline: 3px solid #275dac;
   outline-offset: 2px;
 }
 
@@ -386,5 +386,5 @@
 .city-tours-login .city-tours-login__intro { max-width: 44rem; margin: 12px auto 24px; font-size: 1.05rem; line-height: 1.6; text-align: center; }
 .city-tours-login .city-tours-login__custom summary { min-height: 44px; padding: 12px 0; font-weight: 700; cursor: pointer; }
 .city-tours-login .city-tours-login__shell { max-width: 760px; }
-.city-tours-login { padding: 24px 20px; overflow-y: auto; height: 100dvh; }
+.city-tours-login { padding: 24px 20px; }
 .city-tours-login .city-tours-login__stage { min-height: 0; }

@@ -199,6 +199,18 @@ function privateMasterId(containerUrl: string, candidateUrl: string): string | n
   }
 }
 
+function privateFileOptions(url: string) {
+  const path = new URL(url).pathname.split('/');
+  return path.at(-3) === 'solid-tours' && path.at(-2) === 'activities' &&
+    path.at(-1)?.endsWith('.geojson') && isUuidV4(path.at(-1)!.slice(0,-8)) ? {preserveActivityReaders:true} : {};
+}
+
+function applyPrivateFileAcl(url: string, owner: string, fetcher: SolidFetch) {
+  const options = privateFileOptions(url);
+  return options.preserveActivityReaders ? setOwnerOnlyResourceAccess(url, owner, fetcher, options)
+    : setOwnerOnlyResourceAccess(url, owner, fetcher);
+}
+
 export async function setOwnerOnlyIfPresent(
   url: string,
   ownerWebId: string,
@@ -206,7 +218,7 @@ export async function setOwnerOnlyIfPresent(
   options: { includeDefault?: boolean } = {}
 ): Promise<void> {
   if (!(await resourceExistsAtExactUrl(url, fetcher))) return;
-  await setOwnerOnlyResourceAccess(url, ownerWebId, fetcher, options);
+  await setOwnerOnlyResourceAccess(url, ownerWebId, fetcher, {...privateFileOptions(url), ...options});
 }
 
 export async function setOwnerPublicReadIfPresent(
@@ -226,7 +238,7 @@ async function secureContainedPrivateResources(
   const container = await getSolidDataset(containerUrl, { fetch: fetcher });
   for (const resourceUrl of getContainedResourceUrlAll(container)) {
     if (privateMasterId(containerUrl, resourceUrl)) {
-      await setOwnerOnlyResourceAccess(resourceUrl, ownerWebId, fetcher);
+      await applyPrivateFileAcl(resourceUrl, ownerWebId, fetcher);
     }
   }
 }
@@ -245,7 +257,7 @@ export async function ensureStorage(
   }
 
   // Existing resources may carry explicit ACLs that do not change when their parent
-  // default changes. Remove those stale grants before state or private data is read.
+  // default changes. Harden unsafe legacy rules and retain explicit read access to individual activities.
   for (const resourceUrl of aclPlan.masterResources) {
     await setOwnerOnlyIfPresent(resourceUrl, ownerWebId, fetcher);
   }
@@ -280,7 +292,7 @@ async function putOwnerOnlyBlob(
   // only the owner-only default established by ensureStorage.
   await setOwnerOnlyIfPresent(url, ownerWebId, fetcher);
   await writeBlob(url, body, contentType, fetcher);
-  await setOwnerOnlyResourceAccess(url, ownerWebId, fetcher);
+  await applyPrivateFileAcl(url, ownerWebId, fetcher);
 }
 
 export async function putPrivateJson(
@@ -996,7 +1008,7 @@ async function reconcilePrivateGeoJsonWrite(
 ): Promise<PrivateGeoJsonSnapshot> {
   try {
     const reconciled = await loadExpectedPrivateGeoJson(resourceUrl, value, fetcher, label);
-    await setOwnerOnlyResourceAccess(resourceUrl, ownerWebId, fetcher);
+    await applyPrivateFileAcl(resourceUrl, ownerWebId, fetcher);
     return reconciled;
   } catch (reconciliationError) {
     throw new AggregateError(
@@ -1167,7 +1179,7 @@ async function writePrivateGeoJsonConditionally(
     );
   }
   try {
-    await setOwnerOnlyResourceAccess(resourceUrl, ownerWebId, fetcher);
+    await applyPrivateFileAcl(resourceUrl, ownerWebId, fetcher);
     return await loadExpectedPrivateGeoJson(resourceUrl, value, fetcher, label);
   } catch (postWriteError) {
     return reconcilePrivateGeoJsonWrite(
@@ -1500,7 +1512,7 @@ export async function ensureActivityMaster(
       if (JSON.stringify(stored) !== JSON.stringify(completedActivityFeature(activity))) {
         throw new Error("Die wiederhergestellte private Aktivität enthält unerwartete Daten.");
       }
-      await setOwnerOnlyResourceAccess(resourceUrl, ownerWebId, fetcher);
+      await applyPrivateFileAcl(resourceUrl, ownerWebId, fetcher);
       return;
     } catch (verificationError) {
       throw new AggregateError(

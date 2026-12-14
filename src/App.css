@@ -1,15 +1,20 @@
 .city-tours-app {
-  --navy: #10284a;
-  --blue: #1759ad;
-  --blue-dark: #0f3f7a;
+  --navy: #172c48;
+  --blue: #275dac;
+  --blue-dark: #194a91;
+  --tours-tonal: #dbe8ff;
+  --tours-outline: #c1ccdc;
+  --tours-elevation: 0 1px 3px rgb(23 44 72 / 8%);
+  --tours-overlay-shadow: 0 3px 10px rgb(23 44 72 / 14%);
+  --tours-target: 40px;
   --green: #287a4d;
   --amber: #d97706;
   --red: #b42318;
-  --ink: #14253d;
-  --muted: #52637a;
+  --ink: var(--navy);
+  --muted: #52647a;
   --line: #dce4ef;
   --surface: #ffffff;
-  --soft: #f5f7fb;
+  --soft: #f5f8fc;
   --tours-scrollbar-track: #e8eef6;
   --tours-scrollbar-thumb: #7895b8;
   --tours-scrollbar-thumb-hover: #466b98;
@@ -40,7 +45,7 @@
 .city-tours-app h1,
 .city-tours-app h2,
 .city-tours-app p { margin-top: 0; }
-.city-tours-app h1 { margin-bottom: 0; color: var(--navy); font-size: clamp(1.55rem, 2vw, 2rem); letter-spacing: -.035em; }
+.city-tours-app h1 { margin-bottom: 0; color: var(--navy); font-size: clamp(1.25rem, 2vw, 1.5rem); letter-spacing: -.035em; }
 .city-tours-app h2 { margin-bottom: 5px; color: var(--navy); font-size: 1.08rem; }
 .city-tours-app p { color: var(--muted); line-height: 1.5; }
 .city-tours-app .eyebrow { display: block; margin-bottom: 5px; color: var(--blue); font-size: .875rem; font-weight: 850; letter-spacing: .11em; text-transform: uppercase; }
@@ -56,11 +61,9 @@
   justify-content: center;
   flex-direction: column;
   margin: 0;
-  padding: 3rem 1.25rem;
+  padding: 1.5rem 1rem;
   color: var(--ink);
-  background:
-    radial-gradient(circle at 50% 38%, rgba(23, 89, 173, .09), transparent 18rem),
-    var(--soft);
+  background: var(--soft);
   text-align: center;
 }
 .city-tours-app .tours-loading-mark {
@@ -69,40 +72,33 @@
   display: grid;
   place-items: center;
   color: var(--blue);
-  border: 1px solid #cbdcf2;
   border-radius: 1.5rem;
-  background: #eff6ff;
-  box-shadow: 0 14px 30px rgba(15, 40, 74, .1);
-  transform: rotate(-5deg);
+  background: var(--tours-tonal);
 }
 .city-tours-app .tours-loading-mark svg { width: 2.35rem; height: 2.35rem; }
 .city-tours-app .tours-loading h1 { margin: 1.25rem 0 .55rem; font-size: clamp(1.8rem, 4vw, 2.8rem); font-weight: 700; }
-.city-tours-app .tours-loading p { max-width: 34rem; margin: 0; color: var(--muted); font-weight: 650; }
+.city-tours-app .tours-loading p { max-width: 34rem; margin: 0; color: var(--muted); font-size: .9375rem; font-weight: 600; }
 .city-tours-app .tours-loading-rail {
   width: min(18rem, 70vw);
   height: .25rem;
   overflow: hidden;
   margin-top: 1.5rem;
   border-radius: 999px;
-  background: #dce4ef;
+  background: var(--line);
 }
 .city-tours-app .tours-loading-rail > span {
   width: 42%;
   height: 100%;
   display: block;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--blue), #4f8dd7);
+  background: var(--blue);
   animation: city-tours-boot-progress 1.25s ease-in-out infinite alternate;
 }
 .city-tours-app--embedded.city-tours-app--loading,
 .city-tours-app--embedded .tours-loading {
   min-height: calc(var(--dataspace-scaled-vh, 100vh) - 230px);
-  background:
-    radial-gradient(circle at 50% 38%, rgba(23, 89, 173, .075), transparent 18rem),
-    #fff;
+  background: var(--surface);
 }
-
-
 
 .city-tours-app .app-header { width: calc(100% - 40px); min-height: 54px; margin: 20px 20px 0; padding: 8px 18px; display: flex; align-items: center; justify-content: space-between; gap: 20px; color: #fff; border: 1px solid rgba(255, 255, 255, .18); border-radius: 18px; background: linear-gradient(120deg, #0f172a 0%, #0b4ea2 55%, #1d4ed8 100%); box-shadow: 0 18px 40px rgba(15, 23, 42, .18); }
 .city-tours-app .app-brand,
@@ -124,14 +120,14 @@
 .city-tours-app .language-toggle__label { font-size: .875rem; font-weight: 800; white-space: nowrap; }
 .city-tours-app .language-toggle__select { appearance: none; width: auto; min-width: 96px; min-height: 26px; padding: 3px 25px 3px 5px; color: #fff; border: 0; border-radius: 999px; background-color: transparent; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m4 6 4 4 4-4'/%3E%3C/svg%3E"); background-position: right 5px center; background-repeat: no-repeat; background-size: 14px; font-size: .875rem; font-weight: 800; }
 .city-tours-app .language-toggle__select option { color: #0f172a; background: #fff; }
-.city-tours-app .language-toggle__select:focus-visible { outline: 2px solid rgba(255, 255, 255, .7); outline-offset: 2px; }
+.city-tours-app .language-toggle__select:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .city-tours-app .header-logout { height: 34px; min-height: 34px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 5px 13px; color: #fff; border: 1px solid rgba(255, 255, 255, .25); border-radius: 999px; background: rgba(255, 255, 255, .15); box-shadow: none; font-size: .875rem; font-weight: 800; white-space: nowrap; }
 .city-tours-app .header-logout:not(:disabled):hover { background: rgba(255, 255, 255, .23); transform: none; }
 
-.city-tours-app .tours-shell { min-width: 0; min-height: 0; padding: 18px; background: radial-gradient(circle at 8% 5%, rgba(23, 89, 173, .07), transparent 30rem), var(--soft); }
+.city-tours-app .tours-shell { min-width: 0; min-height: 0; padding: 18px; background: var(--soft); }
 .city-tours-app--standalone .tours-shell { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .city-tours-app--embedded .tours-shell { padding: 0; background: transparent; }
-.city-tours-app .route-workspace { width: 100%; min-height: 480px; height: calc(100dvh - 198px); display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); position: relative; isolation: isolate; overflow: hidden; padding: 0; border: 1px solid #e2e8f0; border-radius: 16px; background: rgba(255, 255, 255, .92); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .7), 0 16px 40px rgba(15, 23, 42, .1); }
+.city-tours-app .route-workspace { width: 100%; min-height: 480px; height: calc(100dvh - 198px); display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); position: relative; isolation: isolate; overflow: hidden; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--tours-elevation); }
 .city-tours-app--standalone .route-workspace { height: 100%; min-height: 0; flex: 1; }
 .city-tours-app--embedded .route-workspace { min-height: 480px; height: max(480px, calc(var(--dataspace-scaled-vh, 100dvh) - 180px)); }
 .city-tours-app .planner-panel { width: 100%; max-width: 100%; min-width: 0; min-height: 0; overflow: hidden; border-right: 1px solid #e1e7ef; border-radius: 16px 0 0 16px; background: #f9fafb; }
@@ -159,84 +155,115 @@
 .city-tours-app .panel-section { margin: 0; padding: 20px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface); box-shadow: none; }
 .city-tours-app .panel-section--planner { margin-bottom: 10px; }
 .city-tours-app .section-heading { justify-content: space-between; gap: 14px; }
-.city-tours-app .icon-button { width: 39px; height: 39px; min-height: 39px; flex: 0 0 39px; display: grid; place-items: center; padding: 0; border: 1px solid #cad8ea; border-radius: 11px; color: var(--blue); background: #f2f6fc; box-shadow: 0 3px 9px rgba(23, 89, 173, .08); }
+.city-tours-app .icon-button { width: var(--tours-target); height: var(--tours-target); flex: 0 0 var(--tours-target); display: grid; place-items: center; padding: 0; border: 0; color: var(--blue-dark); background: var(--tours-tonal); }
 .city-tours-app .icon-button svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.city-tours-app .icon-button:not(:disabled):hover { border-color: #9bb7da; background: #e8f0fb; box-shadow: 0 6px 14px rgba(23, 89, 173, .14); }
+.city-tours-app .icon-button:not(:disabled):hover { background: #cbdfff; box-shadow: var(--tours-elevation); }
 
 .city-tours-app .form-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 15px 0 11px; }
-.city-tours-app label { min-width: 0; display: grid; gap: 5px; color: #405875; font-size: .875rem; font-weight: 800; }
+.city-tours-app label { min-width: 0; display: grid; gap: 5px; color: var(--muted); font-size: .8125rem; font-weight: 700; }
 .city-tours-app input,
-.city-tours-app select { width: 100%; min-height: 44px; border: 1px solid #cbd7e5; border-radius: 10px; padding: 10px 11px; color: var(--ink); background: #fff; }
+.city-tours-app select {
+  min-width: 0;
+  width: 100%;
+  min-height: var(--tours-target);
+  padding: 8px 12px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--tours-outline);
+  border-radius: 10px;
+  font-size: .9375rem;
+}
 .city-tours-app input:focus,
-.city-tours-app select:focus { outline: 3px solid rgba(23, 89, 173, .14); border-color: var(--blue); }
-.city-tours-app .mode-row { align-items: stretch; gap: 8px; }
+.city-tours-app select:focus { border-color: var(--blue); }
 .city-tours-app button,
-.city-tours-app .file-button { min-height: 42px; border: 0; border-radius: 10px; padding: 10px 13px; font-size: .875rem; font-weight: 820; line-height: 1.2; transition: transform .14s ease, box-shadow .14s ease, background .14s ease; }
-.city-tours-app button:not(:disabled):hover,
-.city-tours-app .file-button:hover { transform: translateY(-1px); }
-.city-tours-app .primary { color: #fff; background: linear-gradient(135deg, #2f8755, #246d45); box-shadow: 0 8px 18px rgba(40, 122, 77, .22); }
-.city-tours-app .secondary { color: #fff; background: linear-gradient(135deg, var(--blue), var(--blue-dark)); box-shadow: 0 8px 18px rgba(23, 89, 173, .18); }
-.city-tours-app .danger { color: #fff; background: var(--red); }
+.city-tours-app .file-button {
+  min-height: var(--tours-target);
+  padding: 9px 16px;
+  border: 0;
+  border-radius: 999px;
+  font-size: .875rem;
+  font-weight: 700;
+  line-height: 1.25;
+  transition: background-color .16s ease, box-shadow .16s ease, color .16s ease;
+}
+.city-tours-app .primary,
+.city-tours-app .catalog-adopt,
+.city-tours-app .catalog-index,
+.city-tours-app .catalog-bulk-button,
+.city-tours-app .publish { color: white; background: var(--blue); }
+.city-tours-app .primary:not(:disabled):hover,
+.city-tours-app .catalog-adopt:not(:disabled):hover,
+.city-tours-app .catalog-index:not(:disabled):hover,
+.city-tours-app .catalog-bulk-button:not(:disabled):hover,
+.city-tours-app .publish:not(:disabled):hover { background: var(--blue-dark); box-shadow: var(--tours-elevation); }
+.city-tours-app .secondary,
+.city-tours-app .edit-draft-button,
+.city-tours-app .file-button { color: var(--blue-dark); background: var(--tours-tonal); }
 .city-tours-app .ghost,
-.city-tours-app .mode-row button,
-.city-tours-app .file-button { color: #36506f; background: #edf2f7; }
-.city-tours-app .mode-row button.active { color: #fff; background: var(--blue); box-shadow: 0 7px 16px rgba(23, 89, 173, .19); }
+.city-tours-app .mode-row button { color: var(--blue); background: var(--surface); border: 1px solid var(--tours-outline); }
+.city-tours-app .secondary:not(:disabled):hover,
+.city-tours-app .edit-draft-button:not(:disabled):hover,
+.city-tours-app .file-button:hover { background: #cbdfff; }
+.city-tours-app .ghost:not(:disabled):hover,
+.city-tours-app .mode-row button:not(:disabled):hover { background: #eef4ff; }
+.city-tours-app .danger { color: white; background: var(--red); }
+.city-tours-app .danger:not(:disabled):hover { background: #921c14; }
 .city-tours-app .file-button { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .city-tours-app .file-button input { display: none; }
-.city-tours-app .mode-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.city-tours-app .mode-row > button,
-.city-tours-app .mode-row > .file-button { width: 100%; height: 42px; min-height: 42px; margin: 0; }
-.city-tours-app .mode-row > .file-button { color: #fff; background: linear-gradient(135deg, var(--blue), var(--blue-dark)); box-shadow: 0 8px 18px rgba(23, 89, 173, .18); }
+.city-tours-app .mode-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.city-tours-app .mode-row > .file-button:only-of-type { grid-column: 1 / -1; }
+.city-tours-app .mode-row button { padding: 8px; }
+.city-tours-app .mode-row button.active { color: var(--blue-dark); background: var(--tours-tonal); border-color: var(--blue); }
 
 .city-tours-app .save-draft-button,
 .city-tours-app .edit-draft-button { width: 100%; margin-top: 11px; }
 .city-tours-app .editor-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin-top: 11px; }
 .city-tours-app .editor-actions .save-draft-button { margin-top: 0; }
-.city-tours-app .editor-actions .cancel-edit-button { width: 100%; color: #36506f; background: #edf2f7; }
+.city-tours-app .editor-actions .cancel-edit-button { width: 100%; }
 .city-tours-app .public-route-edit-hint { margin: 11px 0 0; padding: 10px 11px; color: #77520b; border: 1px solid #ead39d; border-radius: 10px; background: #fff9e9; font-size: .875rem; font-weight: 650; line-height: 1.45; }
 
 .city-tours-app .count-badge { min-width: 28px; height: 28px; display: grid; place-items: center; border-radius: 999px; color: var(--blue); background: #eaf1fb; font-size: .875rem; }
 .city-tours-app .item-list { display: grid; gap: 8px; margin-top: 11px; }
 .city-tours-app .draft-item,
-.city-tours-app .activity-item { overflow: hidden; border: 1px solid #e0e7ef; border-radius: 12px; background: #fff; }
-.city-tours-app .draft-item--active { border-color: #9ebbe0; box-shadow: 0 0 0 3px rgba(23, 89, 173, .09); }
+.city-tours-app .activity-item { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--tours-elevation); }
+.city-tours-app .draft-item--active { border-color: var(--blue); background: #f1f6ff; }
 .city-tours-app .list-item { width: 100%; min-height: auto; display: grid; gap: 3px; padding: 11px; border-radius: 0; color: var(--ink); background: transparent; text-align: left; }
-.city-tours-app .list-item:focus { outline: none; }
-.city-tours-app .list-item:focus-visible { position: relative; z-index: 1; outline: 3px solid rgba(23, 89, 173, .3); outline-offset: -3px; }
+.city-tours-app .list-item:hover { background: rgb(39 93 172 / 5%); }
+.city-tours-app .list-item:focus-visible { position: relative; z-index: 1; outline: 3px solid var(--blue); outline-offset: -3px; }
 .city-tours-app .list-item span { color: var(--navy); font-size: .82rem; }
 .city-tours-app .list-item small { display: block; margin-top: 3px; color: var(--muted); font-size: .875rem; font-weight: 550; line-height: 1.4; }
 .city-tours-app .draft-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; padding: 0 10px 10px; }
-.city-tours-app .draft-actions button { width: 100%; min-height: 34px; padding: 7px 9px; font-size: .875rem; }
-.city-tours-app .draft-actions .ghost { color: #fff; background: linear-gradient(135deg, var(--blue), var(--blue-dark)); box-shadow: 0 6px 14px rgba(23, 89, 173, .16); }
+.city-tours-app .draft-actions button { width: 100%; padding: 7px 9px; font-size: .875rem; }
+
 .city-tours-app .draft-actions--catalog .ghost { order: 1; }
 .city-tours-app .draft-actions--catalog .delete-link { order: 2; }
 .city-tours-app .draft-actions--catalog .catalog-index,
 .city-tours-app .draft-actions--catalog .catalog-remove { grid-column: 1 / -1; order: 3; }
-.city-tours-app .catalog-index { color: #fff; background: linear-gradient(135deg, #087f8c, #08616a); box-shadow: 0 6px 14px rgba(8, 127, 140, .16); }
+
 .city-tours-app .catalog-remove { color: #7a4b08; background: #fff6dc; }
-.city-tours-app .catalog-bulk-button { width: 100%; margin-top: 10px; color: #fff; background: linear-gradient(135deg, #087f8c, #08616a); box-shadow: 0 7px 16px rgba(8, 127, 140, .18); }
+.city-tours-app .catalog-bulk-button { width: 100%; margin-top: 10px; }
 .city-tours-app .delete-link { color: #9d251f; background: #fff0ef; }
 .city-tours-app .tour-completion { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; margin-top: 13px; padding-top: 13px; border-top: 1px solid #e2e8f0; }
 .city-tours-app .tour-completion button { width: 100%; }
-.city-tours-app .tour-completion .primary { color: #fff; background: linear-gradient(135deg, var(--blue), var(--blue-dark)); box-shadow: 0 8px 18px rgba(23, 89, 173, .18); }
+
 .city-tours-app input[aria-invalid="true"] { border-color: #d56a63; background: #fff8f7; }
-.city-tours-app .publish { width: 100%; min-height: 42px; padding: 10px 12px; color: #fff; background: linear-gradient(135deg, #3f914a, #2d7437); font-size: .875rem; line-height: 1.25; text-align: center; }
+.city-tours-app .publish { width: 100%; }
 .city-tours-app .health-donation-actions { margin-top: 13px; padding-top: 13px; border-top: 1px solid #e2e8f0; }
 .city-tours-app .health-donation-actions button { width: 100%; }
 .city-tours-app .empty { margin: 2px 0; color: var(--muted); font-size: .875rem; }
 .city-tours-app .catalog-route-list { gap: 9px; }
-.city-tours-app .catalog-route-item { display: grid; gap: 9px; padding: 11px; border: 1px solid #dce5ed; border-radius: 12px; background: #fff; transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
+.city-tours-app .catalog-route-item { display: grid; gap: 9px; padding: 11px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--tours-elevation); transition: border-color .15s ease, box-shadow .15s ease, background .15s ease; }
 .city-tours-app .catalog-route-item.is-previewed { border-color: #43aeb3; background: #f0fbfb; box-shadow: 0 0 0 3px rgba(0, 166, 166, .1); }
 .city-tours-app .catalog-route-item strong { display: block; color: var(--navy); font-size: .82rem; }
 .city-tours-app .catalog-route-item small { display: block; margin-top: 3px; color: var(--muted); font-size: .875rem; line-height: 1.4; }
-.city-tours-app .catalog-adopt { width: 100%; min-height: 34px; padding: 7px 9px; color: #fff; background: linear-gradient(135deg, #087f8c, #08616a); font-size: .875rem; }
+.city-tours-app .catalog-adopt { width: 100%; padding: 8px 14px; }
 
 .city-tours-app .map-stage { height: 100%; flex: 1 1 auto; min-width: 0; min-height: 0; position: relative; isolation: isolate; overflow: hidden; border-radius: 0 16px 16px 0; background: #dfe7df; }
 .city-tours-app .map-stage .tour-map { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 100%; border: 0; border-radius: 0; z-index: 0; }
 .city-tours-app .map-legend,
 .city-tours-app .map-stats,
 .city-tours-app .map-edit-toolbar,
-.city-tours-app .map-error-overlay { position: absolute; z-index: 750; border: 1px solid rgba(198, 209, 222, .95); border-radius: 13px; background: rgba(255, 255, 255, .93); box-shadow: 0 12px 30px rgba(16, 40, 74, .16); backdrop-filter: blur(10px); }
+.city-tours-app .map-error-overlay { position: absolute; z-index: 750; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--tours-overlay-shadow); }
 .city-tours-app .map-legend { bottom: 18px; right: 12px; min-width: 190px; display: grid; gap: 8px; padding: 13px; }
 .city-tours-app .map-legend > strong { padding-bottom: 7px; border-bottom: 1px solid #e0e7ef; color: var(--navy); font-size: .82rem; }
 .city-tours-app .map-legend > span { display: flex; align-items: center; gap: 9px; color: #405875; font-size: .875rem; font-weight: 700; }
@@ -252,7 +279,7 @@
 .city-tours-app .map-stats span { color: var(--muted); font-size: .875rem; font-weight: 750; }
 .city-tours-app .map-stats strong { color: var(--navy); font-size: .88rem; white-space: nowrap; }
 .city-tours-app .map-edit-toolbar { bottom: 108px; left: 14px; max-width: calc(100% - 28px); display: flex; flex-wrap: wrap; gap: 5px; padding: 6px; }
-.city-tours-app .map-tool-button { min-height: 42px; display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid transparent; color: #294765; background: transparent; font-size: .875rem; }
+.city-tours-app .map-tool-button { min-height: var(--tours-target); display: inline-flex; align-items: center; gap: 7px; padding: 8px 10px; border: 1px solid transparent; color: #294765; background: transparent; font-size: .875rem; }
 .city-tours-app .map-tool-button svg { width: 17px; height: 17px; flex: 0 0 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .city-tours-app .map-tool-button:not(:disabled):hover { border-color: #cbd9e8; color: var(--blue); background: #edf4fc; }
 .city-tours-app .map-tool-button--danger { color: #93332d; }
@@ -266,10 +293,10 @@
 .city-tours-app .map-error-close:focus-visible { outline: 3px solid rgba(180, 35, 24, .2); outline-offset: 2px; }
 
 .city-tours-app .modal-backdrop { position: fixed; inset: 0 auto auto 0; width: var(--dataspace-scaled-vw, 100vw); height: var(--dataspace-scaled-vh, 100dvh); z-index: 2000; display: grid; place-items: center; padding: 18px; background: rgba(8, 25, 47, .62); backdrop-filter: blur(5px); }
-.city-tours-app .confirm-dialog { width: min(480px, 100%); max-height: calc(var(--dataspace-scaled-vh, 100dvh) - 36px); overflow: auto; padding: 26px; border: 1px solid #dbe3ee; border-radius: 19px; background: #fff; box-shadow: 0 28px 85px rgba(6, 24, 46, .34); scrollbar-color: var(--tours-scrollbar-thumb) var(--tours-scrollbar-track); scrollbar-gutter: stable; scrollbar-width: thin; }
+.city-tours-app .confirm-dialog { width: min(480px, 100%); max-height: calc(var(--dataspace-scaled-vh, 100dvh) - 36px); overflow: auto; padding: 26px; border: 1px solid #dbe3ee; border-radius: 24px; background: var(--surface); box-shadow: 0 8px 28px rgb(23 44 72 / 20%); scrollbar-color: var(--tours-scrollbar-thumb) var(--tours-scrollbar-track); scrollbar-gutter: stable; scrollbar-width: thin; }
 .city-tours-app .confirm-dialog--danger { border-color: #efc4c0; }
-.city-tours-app .confirm-dialog--catalog { border-color: #9fd4d7; }
-.city-tours-app .catalog-confirmation-list { max-height: 150px; overflow: auto; margin: 16px 0 0; padding: 10px 10px 10px 30px; color: #405875; border: 1px solid #dbe5ed; border-radius: 11px; background: #f7fafc; font-size: .875rem; line-height: 1.6; scrollbar-color: var(--tours-scrollbar-thumb) var(--tours-scrollbar-track); scrollbar-gutter: stable; scrollbar-width: thin; }
+.city-tours-app .confirm-dialog--catalog { border-color: var(--line); }
+.city-tours-app .catalog-confirmation-list { max-height: 150px; overflow: auto; margin: 16px 0 0; padding: 10px 10px 10px 30px; color: var(--muted); border: 1px solid var(--line); border-radius: 12px; background: var(--soft); font-size: .875rem; line-height: 1.6; scrollbar-color: var(--tours-scrollbar-thumb) var(--tours-scrollbar-track); scrollbar-gutter: stable; scrollbar-width: thin; }
 .city-tours-app .confirm-dialog dl { display: grid; gap: 8px; margin: 19px 0; }
 .city-tours-app .confirm-dialog dl > div { display: flex; justify-content: space-between; gap: 18px; padding-bottom: 8px; border-bottom: 1px solid #e6ebf1; }
 .city-tours-app .confirm-dialog dt { color: var(--muted); }
@@ -278,13 +305,12 @@
 .city-tours-app .activity-choice { min-width: 0; margin: 18px 0 0; padding: 0; border: 0; }
 .city-tours-app .activity-choice legend { margin-bottom: 9px; color: var(--navy); font-size: .875rem; font-weight: 850; }
 .city-tours-app .activity-choice > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.city-tours-app .activity-choice label { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 12px; border: 1px solid #cbd7e5; border-radius: 11px; color: #36506f; background: #f7f9fc; cursor: pointer; }
-.city-tours-app .activity-choice label.selected { border-color: var(--blue); color: var(--blue-dark); background: #eaf2fc; box-shadow: 0 0 0 3px rgba(23, 89, 173, .1); }
-.city-tours-app .activity-choice input { width: 17px; min-height: 17px; height: 17px; margin: 0; padding: 0; accent-color: var(--blue); }
+.city-tours-app .activity-choice label { min-height: 46px; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--tours-outline); border-radius: 10px; color: var(--ink); background: var(--surface); cursor: pointer; }
+.city-tours-app .activity-choice label.selected { border-color: var(--blue); color: var(--blue-dark); background: var(--tours-tonal); }
+.city-tours-app .activity-choice input { flex-shrink: 0; width: 17px; min-height: 17px; height: 17px; margin: 0; padding: 0; accent-color: var(--blue); }
 .city-tours-app .confirm-dialog .activity-preview { margin: 15px 0 0; }
 .city-tours-app .dialog-actions { justify-content: flex-end; gap: 8px; margin-top: 18px; }
-.city-tours-app .dialog-actions button { min-width: 116px; min-height: 42px; }
-.city-tours-app .dialog-actions .danger { box-shadow: 0 8px 18px rgba(180, 35, 24, .18); }
+.city-tours-app .dialog-actions button { width: auto; min-width: 116px; max-width: 100%; min-height: var(--tours-target); }
 .city-tours-app .tours-onboarding-error { position: fixed; top: 18px; right: 18px; left: auto; width: min(520px, calc(100% - 36px)); z-index: 2100; }
 
 .city-tours-app .completion-loading-backdrop {
@@ -297,13 +323,11 @@
   display: grid;
   gap: 13px;
   padding: 24px 26px 26px;
-  overflow: hidden;
+  overflow: auto;
   color: var(--navy);
   text-align: center;
-  border: 1px solid rgba(203, 216, 234, .96);
-  border-radius: 21px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, .99), rgba(239, 246, 255, .98));
-  box-shadow: 0 30px 90px rgba(6, 24, 46, .38);
+  border-color: var(--line);
+  box-shadow: 0 8px 28px rgb(23 44 72 / 20%);
   animation: city-tours-completion-card-in .22s ease-out .12s both;
 }
 .city-tours-app .completion-journey {
@@ -356,8 +380,8 @@
   color: #fff;
   border: 3px solid #fff;
   border-radius: 50%;
-  background: linear-gradient(145deg, #2470c9, #0f3f7a);
-  box-shadow: 0 8px 18px rgba(15, 63, 122, .32);
+  background: var(--blue);
+  box-shadow: var(--tours-overlay-shadow);
   animation: city-tours-completion-bob .38s ease-in-out infinite alternate;
 }
 .city-tours-app .completion-loading-card--cycling .completion-traveller-badge {
@@ -366,19 +390,18 @@
 .city-tours-app .completion-traveller-badge .city-tours-fa-icon { width: 24px; height: 24px; }
 .city-tours-app .completion-loading-label { color: var(--navy); font-size: .92rem; font-weight: 850; }
 .city-tours-app .completion-progress-rail {
-  height: 8px;
+  height: 4px;
   position: relative;
   overflow: hidden;
   border-radius: 999px;
-  background: #dbe7f5;
+  background: var(--line);
 }
 .city-tours-app .completion-progress-rail > span {
   width: 42%;
   height: 100%;
   display: block;
   border-radius: inherit;
-  background: linear-gradient(90deg, #164f96, #2f7bd1 58%, #facc15);
-  box-shadow: 0 0 14px rgba(47, 123, 209, .36);
+  background: var(--blue);
   transform: translateX(-115%);
   animation: city-tours-completion-progress 1.15s ease-in-out infinite;
 }
@@ -448,40 +471,38 @@
 .city-tours-app .footer-logo--tmdt { height: 50px; }
 .city-tours-app .footer-version { position: absolute; right: 20px; top: 50%; font-weight: 700; white-space: nowrap; transform: translateY(-50%); }
 
-
 /* Task navigation and readable, unscaled controls. */
 .city-tours-app [hidden] { display: none !important; }
-.city-tours-app button { min-height: 44px; border-radius: 8px; }
+
 .city-tours-app button:focus-visible,
 .city-tours-app a:focus-visible,
 .city-tours-app input:focus-visible,
 .city-tours-app select:focus-visible,
 .city-tours-app summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
-.city-tours-app .workspace-nav { grid-column: 1 / -1; display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--navy); }
-.city-tours-app .workspace-nav button { color: #e6edf6; background: transparent; padding: 10px 16px; font-size: .9375rem; box-shadow: none; border: 0; border-radius: 6px; }
-.city-tours-app .workspace-nav button[aria-current] { color: var(--navy); background: #fff; box-shadow: inset 0 -3px var(--amber); }
-.city-tours-app .workspace-nav button:focus-visible { outline-color: #fbbf24; }
+.city-tours-app .workspace-nav {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.city-tours-app .workspace-nav button { color: var(--muted); background: transparent; padding: 8px 18px; }
+.city-tours-app .workspace-nav button:hover { color: var(--blue); background: var(--soft); }
+.city-tours-app .workspace-nav button[aria-current] { color: var(--blue-dark); background: var(--tours-tonal); }
+.city-tours-app .workspace-nav button:focus-visible { outline-offset: -2px; }
 .city-tours-app .mobile-view-toggle { display: none; }
-.city-tours-app .planner-panel { border-radius: 0; background: #fff; }
+.city-tours-app .planner-panel { border-radius: 0; background: var(--surface); }
 .city-tours-app .map-stage { border-radius: 0; }
-.city-tours-app .mode-row { display: grid; grid-template-columns: 1fr 1fr; }
-.city-tours-app .mode-row button { padding: 8px; }
-.city-tours-app .mode-row .active { color: var(--navy); background: #fff1d6; box-shadow: inset 0 0 0 1px #d97706; }
 .city-tours-app .help-text,
 .city-tours-app .empty { font-size: .875rem; line-height: 1.55; margin: 12px 0; }
 .city-tours-app .save-status { font-size: .8125rem; color: var(--muted); margin: 12px 0; }
 .city-tours-app .library-filters { display: grid; gap: 12px; margin: 16px 0; }
 .city-tours-app .library-filters label { display: grid; gap: 6px; }
-.city-tours-app input,
-.city-tours-app select { min-width: 0; width: 100%; min-height: 44px; padding: 10px; border: 1px solid #b5c3d4; border-radius: 8px; background: #fff; color: var(--ink); font-size: 1rem; }
-.city-tours-app .draft-item { box-shadow: none; }
 .city-tours-app .list-item > span,
-.city-tours-app .catalog-route-item strong { font-size: 1rem; overflow-wrap: anywhere; }
+.city-tours-app .catalog-route-item strong { font-size: .9375rem; overflow-wrap: anywhere; }
 .city-tours-app .list-item small,
-.city-tours-app .catalog-route-item small { font-size: .875rem; line-height: 1.5; }
-.city-tours-app .draft-actions button,
-.city-tours-app .catalog-adopt { min-height: 44px; font-size: .875rem; }
-.city-tours-app .draft-actions .ghost { background: #edf3fa; color: var(--blue-dark); box-shadow: none; }
+.city-tours-app .catalog-route-item small { font-size: .8125rem; line-height: 1.5; }
 .city-tours-app .catalog-route-actions { display: grid; gap: 8px; }
 .city-tours-app .catalog-status { display: grid; gap: 12px; margin-bottom: 16px; font-size: .875rem; overflow-wrap: anywhere; }
 .city-tours-app .catalog-status details { padding: 12px; border-left: 3px solid var(--amber); background: #fff8e9; }
@@ -495,15 +516,15 @@
 .city-tours-app .map-legend { min-width: 0; padding: 8px 12px; box-shadow: 0 2px 8px #10284a14; gap: 5px; }
 .city-tours-app .map-legend > strong { display: none; }
 .city-tours-app .map-legend > span { font-size: .75rem; }
-.city-tours-app .confirm-dialog { position: fixed; inset: 0; margin: auto; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); height: fit-content; color: var(--ink); padding: 24px; }
-.city-tours-app .confirm-dialog::backdrop { background: #08192fb3; backdrop-filter: blur(3px); }
+.city-tours-app .confirm-dialog { position: fixed; inset: 0; margin: auto; width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); height: fit-content; color: var(--ink); padding: clamp(16px, 4vw, 24px); overflow-wrap: anywhere; }
+.city-tours-app .confirm-dialog.completion-loading-card { width: min(430px, calc(100vw - 32px)); }
+.city-tours-app .confirm-dialog::backdrop { background: rgb(12 27 48 / 44%); }
 .city-tours-app .confirm-dialog:not([open]) { display: none; }
 .city-tours-app .dialog-actions { flex-wrap: wrap; }
-.city-tours-app .dialog-actions button { min-height: 44px; }
 .city-tours-app .completion-date-field { margin: 20px 0; }
 .city-tours-app .completion-date-field label { display: grid; gap: 8px; }
 .city-tours-app .completion-date-field [role="alert"] { margin-top: 8px; color: #a3221b; }
-.city-tours-app .date-shortcuts { display: flex; gap: 8px; margin-top: 8px; }
+.city-tours-app .date-shortcuts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .city-tours-app .estimate-label { color: var(--muted); font-style: italic; }
 .city-tours-app .sharing-panel h3 { margin: 24px 0 12px; font-size: 1rem; }
 .city-tours-app .sharing-panel p { font-size: .9375rem; }
@@ -534,6 +555,9 @@
   .city-tours-app .footer-logo-group { gap: 12px; }
   .city-tours-app .footer-version { right: 12px; font-size: .75rem; }
 }
+@container city-tours-layout (max-width: 420px) {
+  .city-tours-app .workspace-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @container city-tours-layout (max-width: 380px) {
   .city-tours-app .panel-section { padding: 16px; }
   .city-tours-app .map-stats { left: 56px; max-width: calc(100% - 64px); }
@@ -545,19 +569,14 @@
   .city-tours-app .dialog-actions { display: grid; grid-template-columns: 1fr; }
 }
 
-.city-tours-app .mode-row button.active { color: var(--navy); background: #fff1d6; border: 1px solid #d97706; box-shadow: none; }
-.city-tours-app .mode-row > .file-button { box-shadow: none; background: #edf3fa; color: var(--blue-dark); }
-.city-tours-app .mode-row > .file-button:only-of-type { grid-column: 1 / -1; }
-.city-tours-app .edit-draft-button { background: #edf3fa; color: var(--blue-dark); box-shadow: none; }
-.city-tours-app .tour-completion .primary { background: var(--blue); box-shadow: none; }
 .city-tours-app .confirm-dialog .catalog-confirmation-list { font-size: .9375rem; }
 .city-tours-app .tour-map.is-drawing:focus-visible::after { content: "+"; position: absolute; top: 50%; left: 50%; z-index: 700; transform: translate(-50%, -50%); color: var(--navy); background: #ffffffd9; border-radius: 50%; padding: 0 8px; font: 28px monospace; pointer-events: none; }
 .city-tours-app .tour-map:focus-visible { outline: 3px solid var(--blue); outline-offset: -3px; }
 
-.city-tours-app .catalog-categories { display: flex; gap: 4px; padding: 4px; margin-top: 16px; border-radius: 10px; background: #edf2f7; }
-.city-tours-app .catalog-categories button { flex: 1; min-width: 0; min-height: 40px; padding: 8px; color: #43566b; border: 1px solid transparent; border-radius: 7px; background: transparent; box-shadow: none; font-size: .875rem; }
-.city-tours-app .catalog-categories button[aria-pressed="true"] { background: #fff; color: var(--navy); border-color: #d5dee8; box-shadow: 0 1px 3px rgba(16,40,74,.07); }
-.city-tours-app .catalog-categories button:focus-visible { outline: 2px solid #1759ad; outline-offset: 2px; }
+.city-tours-app .catalog-categories { display: flex; padding: 4px; margin-top: 16px; border: 1px solid var(--line); border-radius: 24px; background: var(--soft); }
+.city-tours-app .catalog-categories button { flex: 1; min-width: 0; padding: 8px; color: var(--muted); background: transparent; font-size: .875rem; }
+.city-tours-app .catalog-categories button[aria-pressed="true"] { background: var(--tours-tonal); color: var(--blue-dark); }
+.city-tours-app .catalog-categories button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 .city-tours-app .catalog-source-credit { margin: 16px 0 0; color: var(--muted); font-size: .75rem; line-height: 1.6; }
 .city-tours-app .catalog-source-credit a { color: #275d87; text-underline-offset: 2px; }
 
@@ -565,20 +584,20 @@
 .city-tours-app .catalog-about summary { cursor: pointer; padding-block: 6px; }
 
 /* Activity cards share the catalog's quiet surfaces and generous typography. */
-.city-tours-app .activity-item { display: grid; grid-template-columns: 108px minmax(0, 1fr) 36px; align-items: center; gap: 18px; padding: 18px; border-color: #dce5f1; border-radius: 14px; background: #fff; }
-.city-tours-app .activity-route-preview { display: grid; place-items: center; width: 108px; aspect-ratio: 124 / 104; overflow: hidden; border-radius: 11px; background: #eef4f3; color: #de8a32; }
+.city-tours-app .activity-item { display: grid; grid-template-columns: 108px minmax(0, 1fr) 36px; align-items: center; gap: 16px; padding: 16px; }
+.city-tours-app .activity-route-preview { display: grid; place-items: center; width: 108px; aspect-ratio: 124 / 104; overflow: hidden; border-radius: 12px; background: #eef4f3; color: #bd640e; }
 .city-tours-app .activity-route-preview > svg { display: block; width: 100%; height: 100%; }
 .city-tours-app .activity-route-preview polyline { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .city-tours-app .activity-route-preview circle { fill: #fff; stroke: currentColor; stroke-width: 1.5; }
 .city-tours-app .activity-content { min-width: 0; }
-.city-tours-app .activity-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 7px; color: #65758d; font-size: .75rem; line-height: 1.5; }
+.city-tours-app .activity-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 7px; color: var(--muted); font-size: .75rem; line-height: 1.5; }
 .city-tours-app .activity-kind { display: inline-flex; align-items: center; gap: 5px; }
-.city-tours-app .activity-title { display: block; color: #1e2c49; font-size: 1.125rem; font-weight: 750; line-height: 1.35; overflow-wrap: anywhere; }
-.city-tours-app .activity-metrics { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 10px; color: #63738d; font-size: .8125rem; line-height: 1.5; }
+.city-tours-app .activity-title { display: block; color: var(--ink); font-size: 1.125rem; font-weight: 750; line-height: 1.35; overflow-wrap: anywhere; }
+.city-tours-app .activity-metrics { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 10px; color: var(--muted); font-size: .8125rem; line-height: 1.5; }
 .city-tours-app .activity-metrics > span { max-width: 100%; overflow-wrap: anywhere; }
 .city-tours-app .activity-metrics > span + span { padding-left: 10px; border-left: 1px solid #dce5ef; }
-.city-tours-app .activity-item .estimate-label { display: block; margin-top: 5px; color: #68788c; font-size: .6875rem; line-height: 1.45; font-style: normal; }
-.city-tours-app .activity-delete { justify-self: end; align-self: start; display: grid; place-items: center; width: 36px; min-height: 44px; margin: -7px -7px 0 0; padding: 0; color: #738198; border: 1px solid transparent; background: transparent; box-shadow: none; }
+.city-tours-app .activity-item .estimate-label { display: block; margin-top: 5px; color: var(--muted); font-size: .6875rem; line-height: 1.45; font-style: normal; }
+.city-tours-app .activity-delete { justify-self: end; align-self: start; display: grid; place-items: center; width: 36px; min-height: 44px; margin: -7px -7px 0 0; padding: 0; color: var(--muted); border: 1px solid transparent; background: transparent; box-shadow: none; }
 .city-tours-app .activity-delete svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .city-tours-app .activity-delete:not(:disabled):hover { color: #a32820; background: #fff1ef; border-color: #f3d7d2; transform: none; }
 .city-tours-app .activity-delete:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
@@ -598,14 +617,9 @@
   .city-tours-app .activity-route-preview { width: 60px; }
 }
 
-/* Keep tour controls with the selected route, clear of Leaflet's zoom buttons. */
-.city-tours-app .map-stats { display: flex; flex-wrap: wrap; align-items: center; max-width: calc(100% - 80px); }
-.city-tours-app .map-stats > .map-tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; }
-.city-tours-app .map-tour-actions .tour-start { min-width: 0; }
-.city-tours-app .map-tour-actions .tour-start p { margin: 0; font-size: .875rem; color: var(--navy); }
-.city-tours-app .map-tour-actions .tour-completion { margin: 0; padding: 0; border: 0; }
-.city-tours-app .map-tour-actions button { white-space: normal; min-height: 36px; }
-@container city-tours-layout (max-width: 380px) {
-  .city-tours-app .map-stats { max-width: calc(100% - 64px); }
-  .city-tours-app .map-stats > .map-tour-actions { padding: 6px 8px; }
+
+@media (pointer: coarse) {
+  .city-tours-app { --tours-target: 44px; }
+  .city-tours-app input,
+  .city-tours-app select { font-size: 1rem; }
 }

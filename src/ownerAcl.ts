@@ -4,6 +4,7 @@ import {
   getAgentResourceAccessAll,
   getGroupDefaultAccessAll,
   getGroupResourceAccessAll,
+  getPropertyAll,
   getPublicDefaultAccess,
   getPublicResourceAccess,
   getResourceAcl,
@@ -372,11 +373,30 @@ export function assertOwnerPublicReadAcl(acl: AclDataset, ownerWebId: string): v
   }
 }
 
+// Keep a private master ACL as-is only when every rule names its exact target
+// and every non-owner grant is an individual read. Never reconstruct grants
+// from inherited, public, group, conditional, default or write permissions.
+export function hasOnlyOwnerAndDirectReaders(acl: AclDataset, owner: string, url: string): boolean {
+  const agentAccess = getAgentResourceAccessAll(acl);
+  if (!hasOwnerControl(agentAccess[owner])) return false;
+  const rdfType = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
+  const fields = [rdfType, ACL+'agent', ACL+'accessTo', ACL+'mode'];
+  return getThingAll(acl).every(rule => {
+    const targets = getUrlAll(rule, ACL+'accessTo'), agents = getUrlAll(rule, ACL+'agent');
+    const modes = getUrlAll(rule, ACL+'mode');
+    return getPropertyAll(rule).every(field => fields.includes(field)) &&
+      getUrlAll(rule,rdfType).includes(ACL+'Authorization') &&
+      targets.length === 1 && targets[0] === url && agents.length > 0 && agents.every(validWebId) &&
+      modes.length > 0 && (agents.every(agent=>agent === owner) ||
+        (modes.length === 1 && modes[0] === ACL+'Read'));
+  });
+}
+
 export async function setOwnerOnlyResourceAccess(
   resourceUrl: string,
   ownerWebId: string,
   fetcher: SolidFetch,
-  options: { includeDefault?: boolean } = {}
+  options: { includeDefault?: boolean; preserveActivityReaders?: boolean } = {}
 ): Promise<void> {
   const freshFetch = noStoreFetch(fetcher);
   const resource = await getResourceInfoWithAcl(resourceUrl, { fetch: freshFetch });
@@ -384,6 +404,8 @@ export async function setOwnerOnlyResourceAccess(
   if (!hasAccessibleAcl(resource)) {
     throw new Error("Die Resource-ACL ist nicht mit Control-Zugriff erreichbar.");
   }
+  if (options.preserveActivityReaders && !options.includeDefault && hasResourceAcl(resource) &&
+      hasOnlyOwnerAndDirectReaders(getResourceAcl(resource),ownerWebId,resourceUrl)) return;
   const ownerOnlyAcl = createOwnerOnlyAcl(resource, ownerWebId, options);
   assertOwnerOnlyAcl(ownerOnlyAcl, ownerWebId, options);
   await replaceAclFor(context, ownerOnlyAcl, freshFetch);

@@ -1,4 +1,5 @@
-import { CYCLING_CATALOG_URL, CYCLING_SOURCE_PAGE, CYCLING_LICENSE_URL } from "./municipalCyclingRoutes";
+import { CYCLING_SOURCE_PAGE, CYCLING_LICENSE_URL } from "./municipalCyclingRoutes";
+import { isWuppertalTourSource, wuppertalTourSources } from "./wuppertalTourSelection";
 import { useEffect, useRef } from "react";
 import L, { type LatLngExpression, type LeafletMouseEvent } from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -130,8 +131,14 @@ export default function TourMap({
 
     const municipalAttribution = `<a href="${CYCLING_SOURCE_PAGE}" target="_blank" rel="noreferrer">Radrouten © Stadt Wuppertal</a> · <a href="${CYCLING_LICENSE_URL}" target="_blank" rel="noreferrer">CC BY 4.0</a>`;
     map.attributionControl?.removeAttribution(municipalAttribution);
-    if (catalogPreview?.datasetUrl === CYCLING_CATALOG_URL || savedRoutes.some(route => route.adoptedFromCatalog?.datasetUrl === CYCLING_CATALOG_URL)) {
+    if (isWuppertalTourSource(catalogPreview ?? undefined, "cycling") || savedRoutes.some(route => isWuppertalTourSource(route.adoptedFromCatalog, "cycling"))) {
       map.attributionControl?.addAttribution(municipalAttribution);
+    }
+    const hiking = wuppertalTourSources.walking;
+    const hikingAttribution = `<a href="${hiking.sourceUrl}" target="_blank" rel="noreferrer">${hiking.publisher}</a> · <a href="${hiking.licenseUrl}" target="_blank" rel="noreferrer">${hiking.license}</a>`;
+    map.attributionControl?.removeAttribution(hikingAttribution);
+    if (isWuppertalTourSource(catalogPreview ?? undefined, "walking") || savedRoutes.some(route => isWuppertalTourSource(route.adoptedFromCatalog, "walking"))) {
+      map.attributionControl?.addAttribution(hikingAttribution);
     }
     overlay.clearLayers();
     savedRoutes.forEach((savedRoute) => {
@@ -218,7 +225,8 @@ export default function TourMap({
     const points = catalogPreview?.geometry.flat() || fitGeometry.current.flat();
     if (points.length && mapRef.current) {
       mapRef.current.invalidateSize({ pan: false });
-      mapRef.current.fitBounds(L.latLngBounds(points.map(position)), { padding: [32, 32], maxZoom: 16 });
+      // Successive preview selections can interrupt an animated Leaflet zoom.
+      mapRef.current.fitBounds(L.latLngBounds(points.map(position)), { animate: false, padding: [32, 32], maxZoom: 16 });
     }
   }, [routeId, catalogPreview?.routeTemplateId, catalogPreview?.datasetUrl, fitRequest]);
 

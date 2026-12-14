@@ -41,6 +41,7 @@ export function publishToursLanguage(language: ToursLanguage): void {
 const translations = {
   aboutRouteCopies: { en: "About private copies", de: "Was wird übernommen?" },
   allTours: { en: "All tours", de: "Alle Touren" },
+  hikingRoutes: { en: "Hiking routes", de: "Wanderrouten" },
   cyclingRoutes: { en: "Cycling routes", de: "Radrouten" },
   routeCategory: { en: "Route category", de: "Routenauswahl" },
   cyclingRoutesHint: { en: "Selected cycling routes from Wuppertal’s open data.", de: "Ausgewählte Radrouten aus den offenen Daten der Stadt Wuppertal." },
