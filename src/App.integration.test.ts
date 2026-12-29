@@ -3248,6 +3248,35 @@ it("keeps focus in a confirmation and returns it on Escape", async () => {
     expect(podNetworkMocks.saveState).not.toHaveBeenCalled();
   });
 
+  it("keeps a saved health summary visible when an older record cannot be linked again", async () => {
+    podNetworkMocks.resolvePodRoot.mockResolvedValue("https://solid-community-server.tmdt.info/sscon/");
+    podNetworkMocks.ensureStorage.mockResolvedValue(undefined);
+    podNetworkMocks.loadState.mockResolvedValue({
+      ...localStateWithActivity,
+      activities: [{
+        ...localStateWithActivity.activities[0],
+        // An older record without recordedDate whose day differs in this browser.
+        completedDate: "2026-08-19",
+        startedAt: "2026-08-20T12:00:00.000Z",
+        healthSummary: { steps: 4321, updatedAt: "2026-08-20T14:00:00.000Z" },
+      }],
+    });
+    act(() =>
+      root.render(
+        createElement(CityToursEmbed, {
+          webId: HANNAH_WEB_ID,
+          demoWebId: HANNAH_WEB_ID,
+          session: { info: { isLoggedIn: true, webId: HANNAH_WEB_ID }, fetch: vi.fn() },
+        })
+      )
+    );
+    await waitForDom(() => {
+      expect(container.querySelector(".activity-record__health")?.textContent).toContain("4");
+    });
+    expect(container.querySelector(".activity-record")?.textContent).not.toContain("kein verlässlicher Zeitraum");
+    expect(container.querySelector(".activity-record")?.textContent).not.toContain("does not cover the selected date");
+  });
+
   it("re-reads the user's Pod state, preserves remote additions and conditionally updates state before DELETE", async () => {
     const podRoot = "https://solid-community-server.tmdt.info/sscon/";
     const managerFetch = vi.fn(async () => new Response(null, { status: 204 }));

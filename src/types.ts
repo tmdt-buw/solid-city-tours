@@ -70,6 +70,12 @@ export type CompletedActivity = {
   completedAt: string;
   activitySummary: ActivitySummary;
   healthSummary?: HealthSummary;
+  /** Local day on which the recording ended, independent of the selected activity date. */
+  recordedDate?: string;
+  retainedHealth?: Partial<Record<"steps" | "calories" | "heartRate", {
+    at: string;
+    reason: "unavailable" | "empty";
+  }>>;
 };
 
 export type ActiveTourSession = {

@@ -40,6 +40,12 @@ export function publishToursLanguage(language: ToursLanguage): void {
 
 const translations = {
   aboutRouteCopies: { en: "About private copies", de: "Was wird übernommen?" },
+  healthTimeUnknown: { en: "No health data will be linked because the recording does not cover the selected date.", de: "Für das gewählte Datum liegt kein verlässlicher Zeitraum vor. Es werden keine Gesundheitsdaten verknüpft." },
+  healthCalories: { en: "Calories", de: "Kalorien" },
+  healthPulse: { en: "Heart rate", de: "Puls" },
+  healthUnavailable: { en: "Source unavailable", de: "Quelle nicht erreichbar" },
+  healthNoSample: { en: "No matching measurement", de: "Kein passender Messwert" },
+  healthLastRead: { en: "Last read", de: "Zuletzt abgerufen" },
   allTours: { en: "All tours", de: "Alle Touren" },
   hikingRoutes: { en: "Hiking routes", de: "Wanderrouten" },
   cyclingRoutes: { en: "Cycling routes", de: "Radrouten" },

@@ -3,9 +3,11 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GoogleHealthConnection from "./GoogleHealthConnection";
+import { revokeHealthWorkerAccess } from "./googleHealthPodAccess";
 
+const workerConfig = vi.hoisted(() => ({ webId: "https://pod.example/worker/profile/card#me" as string | null }));
 vi.mock("./googleHealthPodAccess", () => ({
-  configuredHealthWorkerWebId: () => "https://pod.example/worker/profile/card#me",
+  configuredHealthWorkerWebId: () => workerConfig.webId,
   hasHealthWorkerAccess: async () => false,
   grantHealthWorkerAccess: vi.fn(),
   revokeHealthWorkerAccess: vi.fn(),
@@ -32,6 +34,7 @@ describe("Google Health connection popup", () => {
   });
   afterEach(() => {
     act(() => root.unmount()); container.remove(); vi.restoreAllMocks();
+    workerConfig.webId = "https://pod.example/worker/profile/card#me";
     if (originalShow) Object.defineProperty(HTMLDialogElement.prototype, "showModal", originalShow);
     else Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
     if (originalClose) Object.defineProperty(HTMLDialogElement.prototype, "close", originalClose);
@@ -61,6 +64,50 @@ describe("Google Health connection popup", () => {
   async function render(fetcher: typeof fetch) {
     await act(async () => { root.render(createElement(GoogleHealthConnection, { webId: owner, fetcher, language: "en" })); });
   }
+  it("resumes only failed permission changes after disconnect and reload", async () => {
+    let connected = true;
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/status")) return response({ connected });
+      if (url.pathname.endsWith("/imports")) return response({ imports: [] });
+      if (url.pathname.endsWith("/disconnect")) { connected = false; return response({}); }
+      throw Error("Unexpected request");
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const revoke = vi.mocked(revokeHealthWorkerAccess);
+    revoke.mockResolvedValueOnce(["stepsIntervals.ttl"]).mockResolvedValueOnce([]);
+    await render(fetcher);
+    await act(async () => button("Disconnect Google").click());
+    expect(button("Retry cleanup")).toBeDefined();
+    expect(button("Connect Google")).toBeUndefined();
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render(fetcher);
+    await act(async () => button("Retry cleanup").click());
+    expect(revoke.mock.calls[1][3]).toEqual(["stepsIntervals.ttl"]);
+    expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith("/disconnect"))).toHaveLength(1);
+    expect(button("Retry cleanup")).toBeUndefined();
+    expect(button("Connect Google")).toBeDefined();
+  });
+  it("finishes a disconnect without a configured worker instead of keeping an unresolvable cleanup", async () => {
+    workerConfig.webId = null;
+    let connected = true;
+    const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith("/status")) return response({ connected });
+      if (url.pathname.endsWith("/imports")) return response({ imports: [] });
+      if (url.pathname.endsWith("/disconnect")) { connected = false; return response({}); }
+      throw Error("Unexpected request");
+    });
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    const revoke = vi.mocked(revokeHealthWorkerAccess);
+    revoke.mockClear();
+    await render(fetcher);
+    await act(async () => button("Disconnect Google").click());
+    expect(revoke).not.toHaveBeenCalled();
+    expect(button("Retry cleanup")).toBeUndefined();
+    expect(button("Connect Google")).toBeDefined();
+  });
   it("opens synchronously, never navigates the main page, and shows success only after authenticated completion", async () => {
     const { fetcher, popup, resolveAuthorization } = setup();
     const open = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);

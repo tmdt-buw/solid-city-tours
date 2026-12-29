@@ -196,6 +196,13 @@ const normalizeActivity = (activity: unknown): CompletedActivity | null => {
     !isUuidV4(value.draftId) ||
     typeof value.name !== "string" ||
     !isValidCompletedDate(value.completedDate) ||
+    (value.recordedDate !== undefined && !isValidCompletedDate(value.recordedDate)) ||
+    (value.retainedHealth !== undefined && (
+      !value.healthSummary || !value.retainedHealth || typeof value.retainedHealth !== "object" ||
+      Array.isArray(value.retainedHealth) || Object.entries(value.retainedHealth).some(([metric, status]) =>
+        !["steps", "calories", "heartRate"].includes(metric) || !status ||
+        !validIsoDateTime(status.at) || !["unavailable", "empty"].includes(status.reason))
+    )) ||
     !validIsoDateTime(value.completedAt) ||
     (value.startedAt !== undefined &&
       !validIsoDateTime(value.startedAt)) ||

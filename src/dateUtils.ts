@@ -76,3 +76,5 @@ export const formatDate = (isoDate: string, language: ToursLanguage): string =>
 
 export const parseDate = (date: string, language: ToursLanguage): string =>
   language === "de" ? parseGermanDate(date) : parseEnglishDate(date);
+
+export const localDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;

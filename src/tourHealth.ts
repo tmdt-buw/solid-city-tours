@@ -1,3 +1,4 @@
+import type { CompletedActivity } from "./types";
 import { getTurtleParser } from '@inrupt/solid-client';
 import { healthDirectory } from './googleHealthDirectory';
 
@@ -85,10 +86,6 @@ async function loadIntervalFile(
     redirect: "error",
   });
 
-  if (response.status === 404) {
-    return [];
-  }
-
   if (!response.ok) {
     throw new Error(
       `Health-Daten konnten nicht geladen werden (${response.status}).`
@@ -122,10 +119,6 @@ async function loadHeartRateIntervalFile(
     cache: "no-store",
     redirect: "error",
   });
-
-  if (response.status === 404) {
-    return [];
-  }
 
   if (!response.ok) {
     throw new Error(
@@ -376,5 +369,35 @@ export async function loadTourHealthDataFromPod(
       matchingCalories.length,
     matchedHeartRateSamples:
       matchingHeartRates.length,
+  };
+}
+
+// Missing files and empty measurement windows are not deletions. Keep their original
+// retrieval time even across multiple partial refreshes. An actual zero is a measurement.
+export function mergeTourHealth(activity: CompletedActivity, data: TourHealthData, updatedAt: string): CompletedActivity {
+  const previous = activity.healthSummary;
+  const retained: NonNullable<CompletedActivity["retainedHealth"]> = {};
+  const preserve = (key: "steps" | "calories" | "heartRate") => {
+    if (!previous) return;
+    retained[key] = {
+      at: activity.retainedHealth?.[key]?.at ?? previous.updatedAt,
+      reason: data.unavailable.includes(key) ? "unavailable" : "empty",
+    };
+  };
+  if (data.steps === null && previous?.steps != null) preserve("steps");
+  if (data.calories === null && previous?.calories != null) preserve("calories");
+  if (data.averageHeartRate === null && (previous?.averageHeartRate != null || previous?.maxHeartRate != null)) {
+    preserve("heartRate");
+  }
+  return {
+    ...activity,
+    retainedHealth: Object.keys(retained).length ? retained : undefined,
+    healthSummary: {
+      steps: data.steps ?? previous?.steps ?? null,
+      calories: data.calories ?? previous?.calories ?? null,
+      averageHeartRate: data.averageHeartRate ?? previous?.averageHeartRate ?? null,
+      maxHeartRate: data.maxHeartRate ?? previous?.maxHeartRate ?? null,
+      updatedAt,
+    },
   };
 }

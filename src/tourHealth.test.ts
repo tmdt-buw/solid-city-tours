@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { loadTourHealthDataFromPod } from "./tourHealth";
+import { loadTourHealthDataFromPod, mergeTourHealth } from "./tourHealth";
+import { canLinkTourHealth, completeTour, deriveActivitySummary } from "./domain";
+import { validateToursState } from "./stateValidation";
+import type { TourDraft } from "./types";
 
 describe("tour health data", () => {
   it("reads tour health data including heart-rate intervals from the Pod", async () => {
@@ -152,4 +155,48 @@ describe("tour health data", () => {
     expect(result.matchedCalorieIntervals).toBe(0);
     expect(result.matchedHeartRateSamples).toBe(0);
   });
+});
+
+const draft: TourDraft = {
+  id: "8db47d3b-8a4f-4a74-b086-77c1c7630bf7",
+  name: "Evening", routeSource: "gpx", geometry: [[[7.1, 51.2], [7.2, 51.3]]],
+  createdAt: "2026-10-03T08:00:00.000Z", updatedAt: "2026-10-03T08:00:00.000Z",
+};
+
+it("excludes backdated activity while allowing a real tour across midnight", () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date("2026-10-04T00:15:00"));
+    const start = new Date("2026-10-03T23:40:00").toISOString();
+    const yesterday = completeTour(draft, "2026-10-03", "walking", start);
+    expect(canLinkTourHealth(yesterday)).toBe(false);
+    expect(canLinkTourHealth(JSON.parse(JSON.stringify(yesterday)))).toBe(false);
+    expect(canLinkTourHealth(completeTour(draft, "2026-10-04", "walking", start))).toBe(true);
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([404, 403, 200])("retains prior pulse across a partial %i refresh and accepts later corrections", async status => {
+  const prior = "2026-10-03T11:00:00.000Z";
+  const activity = {
+    id: "0c8744e7-3bd1-4968-8e57-460ff3b828dc", draftId: draft.id, name: draft.name,
+    activityType: "walking" as const, geometry: draft.geometry, completedDate: "2026-10-03",
+    startedAt: "2026-10-03T10:00:00.000Z", activitySummary: deriveActivitySummary({ ...draft, activityType: "walking" }),
+    completedAt: "2026-10-03T10:05:00.000Z",
+    healthSummary: { steps: 12, calories: null, averageHeartRate: 83, maxHeartRate: 100, updatedAt: prior },
+  };
+  const fetcher: typeof fetch = async input => String(input).includes("heartRate")
+    ? new Response("", { status })
+    : new Response(String(input).includes("steps") ? '@prefix h: <http://example.org/health#> . <#m> h:startTime "2026-10-03T10:00:00Z"; h:endTime "2026-10-03T10:05:00Z"; h:steps "0".' : '');
+  const data = await loadTourHealthDataFromPod("https://pod.example/user/", activity.startedAt!, activity.completedAt, fetcher);
+  expect(data.unavailable).toEqual(status === 200 ? [] : ["heartRate"]);
+  const once = mergeTourHealth(activity, data, "2026-10-03T12:00:00.000Z");
+  const twice = mergeTourHealth(once, data, "2026-10-03T13:00:00.000Z");
+  const reopened = validateToursState("https://pod.example/user/", JSON.parse(JSON.stringify({
+    schemaVersion: 1, drafts: [], activities: [twice], catalogPublications: [], activeRun: null,
+  }))).activities[0];
+  expect(reopened.healthSummary).toMatchObject({ steps: 0, averageHeartRate: 83, maxHeartRate: 100 });
+  expect(reopened.retainedHealth?.heartRate).toEqual({ at: prior, reason: status === 200 ? "empty" : "unavailable" });
+  const corrected = mergeTourHealth(reopened, { ...data, unavailable: [], averageHeartRate: 79, maxHeartRate: 90 }, "2026-10-03T14:00:00.000Z");
+  expect(corrected.healthSummary).toMatchObject({ averageHeartRate: 79, maxHeartRate: 90 });
+  expect(corrected.retainedHealth).toBeUndefined();
 });

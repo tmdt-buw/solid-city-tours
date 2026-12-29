@@ -7,7 +7,8 @@ import { deriveCssPodRoot, resolvePodRoot } from './solidStorage';
 import { healthDirectory } from './googleHealthDirectory';
 import type { SolidFetch } from './embedAuth';
 
-const files = ['stepsIntervals.ttl', 'caloriesIntervals.ttl', 'heartRateIntervals.ttl'];
+import { intervalFiles as files, type IntervalFile } from './googleHealthCleanup';
+
 const acl = 'http://www.w3.org/ns/auth/acl#';
 const rdfType = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
 const inheritedHash = 'urn:solid-city-tours:inherited-acl-hash';
@@ -31,9 +32,11 @@ async function targets(webId: string, fetcher: SolidFetch) {
 async function inspect(url: string, fetcher: SolidFetch) {
   // Capture the ETag belonging to precisely the representation used to edit the file.
   const tags = new Map<string, string>();
+  let ownAclStatus: number | undefined;
   const fresh: SolidFetch = async (input, init = {}) => {
     const response = await fetcher(input, { ...init, redirect: 'error', cache: 'no-store' });
     const target = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    if (target === url + '.acl') ownAclStatus = response.status;
     if (response.ok && (!init.method || init.method.toUpperCase() === 'GET')) {
       const validator = response.headers.get('etag');
       if (validator) tags.set(target, validator);
@@ -43,6 +46,8 @@ async function inspect(url: string, fetcher: SolidFetch) {
   const resource = await getResourceInfoWithAcl(url, { fetch: fresh });
   const aclUrl = resource.internal_resourceInfo.aclUrl;
   if (!aclUrl || new URL(aclUrl).origin !== new URL(url).origin || aclUrl !== url + '.acl') throw Error('Cannot verify the interval ACL location.');
+  // The SDK can fall back to a parent even after a failed ACL read. Only 404 proves absence.
+  if (!hasResourceAcl(resource) && ownAclStatus !== 404) throw Error('Cannot verify the interval permissions.');
   return { resource, aclUrl, etag: tags.get(aclUrl) };
 }
 
@@ -133,13 +138,18 @@ export async function grantHealthWorkerAccess(webId: string, fetcher: SolidFetch
   if (!await hasHealthWorkerAccess(webId, fetcher, worker)) throw Error('The interval permissions could not be verified.');
 }
 
-export async function revokeHealthWorkerAccess(webId: string, fetcher: SolidFetch, worker: string) {
+export async function revokeHealthWorkerAccess(
+  webId: string, fetcher: SolidFetch, worker: string, pending: readonly IntervalFile[] = files
+): Promise<IntervalFile[]> {
   const { base } = await targets(webId, fetcher);
-  for (const name of files) {
+  // One temporarily unavailable ACL must not leave the other files shared.
+  const selected = files.filter(name => pending.includes(name));
+  const results = await Promise.allSettled(selected.map(async name => {
     const url = new URL(name, base).href;
     const head = await fetcher(url, { method: 'HEAD', cache: 'no-store', redirect: 'error' });
-    if (head.status === 404) continue;
+    if (head.status === 404) return;
     if (!head.ok) throw Error('Cannot inspect the interval file (HTTP ' + head.status + ').');
     await changeGrant(url, worker, fetcher, false);
-  }
+  }));
+  return selected.filter((_, index) => results[index].status === "rejected");
 }

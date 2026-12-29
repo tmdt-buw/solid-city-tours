@@ -1,3 +1,4 @@
+import { cleanupKey, intervalFiles, readCleanup, storeCleanup, type PendingCleanup } from "./googleHealthCleanup";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { healthNamespace } from './googleHealthDirectory';
 import type { SolidFetch } from "./embedAuth";
@@ -29,6 +30,9 @@ type Props = {
 export default function GoogleHealthConnection({ webId, fetcher, language, backgroundOnly = false, oauthReturn = null }: Props) {
   const de = language === "de";
   const worker = configuredHealthWorkerWebId();
+  const key = cleanupKey(webId, worker);
+  const [pending, setPending] = useState<PendingCleanup | null>(() => readCleanup(key));
+  useEffect(() => { setPending(readCleanup(key)); }, [key]);
   const [available, setAvailable] = useState<boolean | null>(null);
   const [permission, setPermission] = useState<boolean | null>(null);
   const [connected, setConnected] = useState<boolean | null>(null);
@@ -203,28 +207,50 @@ export default function GoogleHealthConnection({ webId, fetcher, language, backg
     finally { setBusy(false); }
   };
 
-  const onDisconnect = async () => {
-    if (!window.confirm(de ? "Google-Verbindung wirklich trennen?" : "Disconnect your Google account?")) return;
-    setBusy(true); setError(null);
-    try {
-      // Invalidating the Google credentials must succeed even if a Pod is unavailable.
-      await request("google-health/disconnect", { method: "POST", body: JSON.stringify({ webId }) });
-      setConnected(false);
-      const cleanup = await Promise.allSettled([
-        ...imports.filter(row => row.enabled).map(item => request("imports", {
-          method: "POST", body: JSON.stringify({ webId, id: item.id, action: "update", changes: { enabled: false } }),
-        })),
-        ...(worker ? [revokeHealthWorkerAccess(webId, actorFetch, worker)] : []),
-      ]);
-      if (cleanup.some(item => item.status === "rejected")) {
-        throw Error(de ? "Google wurde getrennt. Bitte prüfe die verbliebenen Pod-Freigaben und den Import." : "Google was disconnected. Please review remaining Pod permissions and the import.");
-      }
-      await refresh();
-    } catch (err) { setError(String(err instanceof Error ? err.message : err)); }
-    finally { setBusy(false); }
+  const cleanup = async (todo: PendingCleanup) => {
+    const remember = (next: PendingCleanup | null) => {
+      storeCleanup(key, next);
+      if (actorRef.current === webId) setPending(next);
+    };
+    remember(todo);
+    const disableImports = async () => {
+      if (!todo.imports) return;
+      // Read the current owner-bound list on every retry. Never trust IDs from browser storage.
+      const listed = await request("imports?webId=" + encodeURIComponent(webId)) as { imports: ImportRow[] };
+      const active = listed.imports.filter(row => row.provider === "personal-google-health" && row.enabled);
+      const results = await Promise.allSettled(active.map(row => request("imports", {
+        method: "POST", body: JSON.stringify({ webId, id: row.id, action: "update", changes: { enabled: false } }),
+      })));
+      if (results.some(result => result.status === "rejected")) throw Error("Import cleanup incomplete.");
+    };
+    // Without a worker identity there is no worker grant to revoke. A cleanup
+    // stored for a configured worker uses its own key and remains pending.
+    const [revoke, disable] = await Promise.allSettled([
+      worker && todo.files.length ? revokeHealthWorkerAccess(webId, actorFetch, worker, todo.files) : Promise.resolve([]),
+      disableImports(),
+    ]);
+    const files = revoke.status === "fulfilled" ? revoke.value : todo.files;
+    const imports = disable.status === "rejected";
+    remember(files.length || imports ? { files, imports } : null);
+    if (actorRef.current === webId) await refresh();
   };
 
-  if (backgroundOnly || available === false) return null;
+  const onDisconnect = async (retry?: PendingCleanup) => {
+    if (!retry && !window.confirm(de ? "Google-Verbindung wirklich trennen?" : "Disconnect your Google account?")) return;
+    setBusy(true); setError(null);
+    try {
+      if (!retry) {
+        // Never delay invalidating Google credentials while the Pod is unavailable.
+        await request("google-health/disconnect", { method: "POST", body: JSON.stringify({ webId }) });
+        if (actorRef.current === webId) { setConnected(false); setPermission(false); }
+      }
+      await cleanup(retry ?? { files: [...intervalFiles], imports: true });
+    } catch (err) {
+      if (actorRef.current === webId) setError(String(err instanceof Error ? err.message : err));
+    } finally { if (actorRef.current === webId) setBusy(false); }
+  };
+
+  if (backgroundOnly || (available === false && !pending)) return null;
 
   return <section className="google-health-panel" aria-label="Google Health">
     <h3>Google Health</h3>
@@ -237,7 +263,7 @@ export default function GoogleHealthConnection({ webId, fetcher, language, backg
       {item.state?.lastError ? ` | ${item.state.lastError}` : ""}
 
     </p>) : connected ? <p>{de ? "Google ist verbunden. Für die automatische Synchronisation ist eine einmalige Freigabe der drei Intervalldateien erforderlich." : "Google is connected. One-time approval for the three interval files is needed before automatic synchronization."}</p> : null}
-    {connected && worker && permission !== null && (!permission || !imports.some(row => row.enabled)) && <div className="google-health-panel__consent">
+    {!pending && connected && worker && permission !== null && (!permission || !imports.some(row => row.enabled)) && <div className="google-health-panel__consent">
       <p>{de
         ? "Erlaube dem Worker, die drei Intervalldateien für Schritte, Kalorien und Puls zu lesen und zu aktualisieren. Mit der Freigabe aktivierst du den Hintergrundimport."
         : "Allow the worker to read and update your three interval files for steps, calories and heart rate. Enable the import to synchronize them in the background."}</p>
@@ -248,6 +274,9 @@ export default function GoogleHealthConnection({ webId, fetcher, language, backg
     {connected && !worker && <p role="alert" className="google-health-panel__error">{de ? "Die WebID des Synchronization Workers fehlt in der Dataspace-Konfiguration." : "The Synchronization Worker WebID is missing from Dataspace configuration."}</p>}
     {connected && permission === true && <p>{de ? "Die drei Intervalldateien sind freigegeben." : "The three interval files are authorized."}</p>}
     {returnNotice === "failed" && !connected && <p role="alert" className="google-health-panel__error">{de ? "Google-Verbindung nicht abgeschlossen. Bitte versuche es erneut." : "Google connection was not completed. Please try again."}</p>}
+    {pending && <p role="alert" className="google-health-panel__error">
+      {de ? "Die Bereinigung der Pod-Freigaben oder des Imports ist noch offen." : "Some Pod permissions or import settings still need to be removed."}
+    </p>}
     {error && <p role="alert" className="google-health-panel__error">{error}</p>}
     {connecting && <div className="google-health-panel__consent">
       <p role="status">{de ? "Bitte schließe die Google-Anmeldung im kleinen Fenster ab. Danach wird es automatisch geschlossen." : "Complete Google sign-in in the small window. It will close automatically after authorization."}</p>
@@ -260,7 +289,10 @@ export default function GoogleHealthConnection({ webId, fetcher, language, backg
       <button type="button" className="primary" onClick={() => setSuccessOpen(false)}>OK</button>
     </dialog>
     <div className="google-health-panel__actions">
-      {!connected && <button type="button" className="primary" disabled={busy} onClick={() => void onConnect()}>{de ? "Google verbinden" : "Connect Google"}</button>}
+      {pending && <button type="button" className="ghost" disabled={busy} onClick={() => void onDisconnect(pending)}>
+        {de ? "Bereinigung wiederholen" : "Retry cleanup"}
+      </button>}
+      {!pending && !connected && <button type="button" className="primary" disabled={busy} onClick={() => void onConnect()}>{de ? "Google verbinden" : "Connect Google"}</button>}
       {error && <button type="button" className="ghost" disabled={busy} onClick={() => void onRefresh()}>{de ? "Erneut versuchen" : "Retry"}</button>}
       {connected && <button type="button" className="ghost" disabled={busy} onClick={() => void onDisconnect()}>{de ? "Google trennen" : "Disconnect Google"}</button>}
     </div>

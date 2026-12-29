@@ -6,7 +6,7 @@ import { donationNeedsSync, legacyContinuousDonationAllowed, synchronizeContinuo
 import Modal from "./Modal";
 import { wuppertalTourSelection } from "./wuppertalTourSelection";
 import RouteCatalog from "./RouteCatalog";
-import { loadTourHealthDataFromPod } from "./tourHealth";
+import { loadTourHealthDataFromPod, mergeTourHealth } from "./tourHealth";
 import GoogleHealthConnection from "./GoogleHealthConnection";
 import "./App.css";
 
@@ -34,6 +34,7 @@ import {
   revokeAndArchiveScenarioAccess,
 } from "./accessRequests";
 import {
+  canLinkTourHealth,
   completeTour,
   DonationCapacityError,
   createId,
@@ -45,7 +46,7 @@ import {
 } from "./domain";
 import { hasSolidPodAccess, storageModeForIdentity } from "./storageMode";
 import { importRouteFile } from "./importers";
-import { datePlaceholder, formatDate, parseDate } from "./dateUtils";
+import { datePlaceholder, formatDate, localDate, parseDate } from "./dateUtils";
 import {
   loadLocalToursStateForIdentity,
   saveLocalToursStateForIdentity,
@@ -316,7 +317,6 @@ const samePendingUpdate = (
   publication.pendingUpdate.leaseId === leaseId &&
   sameStoredDraft(publication.pendingUpdate.draft, draft);
 
-const localDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 
 const numberLocale = (language: ToursLanguage) => (language === "de" ? "de-DE" : "en-US");
 
@@ -1729,13 +1729,12 @@ export default function App({
           activeTourSession.startedAt
         );
 
-        // Health data is optional.
-        // For now we only verify that Solid Tours can read it.
+        // A manually selected date alone does not identify a measurement interval.
         if (
           podConnected &&
           podRoot &&
           solidFetch &&
-          activity.startedAt
+          activity.startedAt && canLinkTourHealth(activity)
         ) {
           try {
             const healthData =
@@ -1764,11 +1763,8 @@ export default function App({
               };
             }
 
-          } catch (healthError) {
-            console.warn(
-              "[Solid Tours] health data could not be loaded:",
-              healthError
-            );
+          } catch {
+            console.warn("[Solid Tours] health data could not be loaded.");
           }
         }
 
@@ -1951,10 +1947,8 @@ export default function App({
         );
       }
 
-      if (!activity.startedAt) {
-        throw new Error(
-          "Für diese ältere Tour ist kein Startzeitpunkt gespeichert."
-        );
+      if (!activity.startedAt || !canLinkTourHealth(activity)) {
+        throw new Error(t("healthTimeUnknown"));
       }
 
       assertCurrentAuthContext();
@@ -1978,16 +1972,7 @@ export default function App({
         );
       }
 
-      const updatedActivity: CompletedActivity = {
-        ...activity,
-        healthSummary: {
-          steps: healthData.unavailable?.includes("steps") ? activity.healthSummary?.steps ?? null : healthData.steps,
-          calories: healthData.unavailable?.includes("calories") ? activity.healthSummary?.calories ?? null : healthData.calories,
-          averageHeartRate: healthData.unavailable?.includes("heartRate") ? activity.healthSummary?.averageHeartRate ?? null : healthData.averageHeartRate,
-          maxHeartRate: healthData.unavailable?.includes("heartRate") ? activity.healthSummary?.maxHeartRate ?? null : healthData.maxHeartRate,
-          updatedAt: new Date().toISOString(),
-        },
-      };
+      const updatedActivity = mergeTourHealth(activity, healthData, new Date().toISOString());
 
     await updateActivityConditionally(
       podRoot,
@@ -4029,6 +4014,8 @@ export default function App({
                     <div key={activity.id} className="activity-record">
                       <ActivityCard activity={activity} language={language}
                         busy={busy} onDelete={() => requestActivityRemoval(activity)} />
+                      {/* The check only blocks new links. Data saved earlier always stays visible. */}
+                      {activity.startedAt && !activity.healthSummary && !canLinkTourHealth(activity) && <p>{t("healthTimeUnknown")}</p>}
                       {activity.healthSummary && (
                         <div className="activity-record__health" aria-label={language === "de" ? "Gesundheitsdaten" : "Health data"}>
                           {activity.healthSummary.steps != null && (
@@ -4043,9 +4030,16 @@ export default function App({
                           {activity.healthSummary.maxHeartRate != null && (
                             <div>{language === "de" ? "Max. Herzfrequenz" : "Max. heart rate"}: {activity.healthSummary.maxHeartRate.toLocaleString(numberLocale(language), { maximumFractionDigits: 0 })} bpm</div>
                           )}
+                          {activity.retainedHealth && Object.entries(activity.retainedHealth).map(([name, value]) => (
+                            <small key={name}>
+                              {name === "steps" ? t("steps") : name === "calories" ? t("healthCalories") : t("healthPulse")}
+                              {" · "}{value.reason === "unavailable" ? t("healthUnavailable") : t("healthNoSample")}
+                              {" · "}{t("healthLastRead")} {new Date(value.at).toLocaleString(language)}
+                            </small>
+                          ))}
                         </div>
                       )}
-                      {podConnected && activity.startedAt && (
+                      {podConnected && canLinkTourHealth(activity) && (
                         <button type="button" className="ghost activity-health-refresh" disabled={busy} onClick={() => void handleRefreshHealthData(activity)}>
                           {t("refreshHealthData")}
                         </button>
@@ -4295,6 +4289,8 @@ export default function App({
                   </label>
 
               {completedDateError && <p id="completion-date-error" role="alert">{localizeUserFacingMessage(completedDateError, language)}</p>}
+              {completedDateInput !== formatDate(localDate(new Date()), language) &&
+                !completedDateError && <p>{t("healthTimeUnknown")}</p>}
               <div className="date-shortcuts">{[0, 1].map((days) => <button type="button" className="ghost" key={days} onClick={() => { const date = new Date(); date.setDate(date.getDate() - days); setCompletedDateInput(formatDate(localDate(date), language)); setCompletedDateError(null); }}>{t(days ? "yesterday" : "today")}</button>)}</div>
             </div>
             <fieldset className="activity-choice">

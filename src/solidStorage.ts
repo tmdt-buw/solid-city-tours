@@ -1372,6 +1372,8 @@ function completedActivityFeature(activity: CompletedActivity) {
         ? { startedAt: activity.startedAt }
         : {}),
       completedAt: activity.completedAt,
+      ...(activity.recordedDate ? { recordedDate: activity.recordedDate } : {}),
+      ...(activity.retainedHealth ? { retainedHealth: activity.retainedHealth } : {}),
       activitySummary: activity.activitySummary,
       ...(activity.healthSummary
         ? { healthSummary: activity.healthSummary }

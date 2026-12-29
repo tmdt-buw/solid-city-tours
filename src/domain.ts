@@ -1,3 +1,4 @@
+import { localDate } from "./dateUtils";
 import type {
   ActivitySummary,
   ActivityType,
@@ -177,6 +178,12 @@ export function elapsedTourMinutes(
   return Math.max(1, Math.round(elapsedMilliseconds / 60_000));
 }
 
+export function canLinkTourHealth(activity: CompletedActivity): boolean {
+  // For older records only the timestamps are available. New ones retain the original local day.
+  return Boolean(activity.startedAt && Date.parse(activity.startedAt) < Date.parse(activity.completedAt) &&
+    activity.completedDate === (activity.recordedDate ?? localDate(new Date(activity.completedAt))));
+}
+
 export function completeTour(
   draft: TourDraft,
   completedDate: string,
@@ -205,6 +212,7 @@ export function completeTour(
       line.map(([longitude, latitude]) => [longitude, latitude])
     ),
     completedDate,
+    recordedDate: localDate(new Date(completedAt)),
     startedAt,
     completedAt,
     activitySummary: deriveActivitySummary({ ...draft, activityType }),
